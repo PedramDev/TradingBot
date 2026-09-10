@@ -24,6 +24,6 @@ public sealed record BacktestRun(
     BacktestRunStatus Status,
     int? RandomSeed)
 {
-    public const string LifecycleStatus = "Research";
-    public const bool LiveEligible = false;
+    public string LifecycleStatus => "Research";
+    public bool LiveEligible => false;
 }
