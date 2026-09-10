@@ -93,6 +93,57 @@ The test harness must safely create/migrate/drop isolated local PostgreSQL test 
 
 ---
 
+## ADR-008 — P0 Project Boundary
+Status: Accepted
+
+Decision:
+Create only `TradingBot.Domain`, `TradingBot.MarketData`, `TradingBot.Infrastructure`, `TradingBot.UnitTests`, and `TradingBot.IntegrationTests` in P0. Add API, Worker, Analysis, Strategy, Backtesting, and backtest-test projects only when an active roadmap phase requires them.
+
+Context:
+`docs/ARCHITECTURE.md` describes the intended modular-monolith boundaries, while P0 requires only data and testing infrastructure.
+
+Reason:
+This establishes the required dependency direction without creating unused future-phase code or projects.
+
+Consequences:
+The solution is intentionally smaller than the eventual suggested layout and must grow only phase by phase.
+
+---
+
+## ADR-009 — Candle Identity, Time, and Resampling Semantics
+Status: Accepted
+
+Decision:
+Instrument identity and equality use `(Venue, Symbol, InstrumentType)`; base and quote assets are metadata. Candles use half-open UTC intervals whose duration exactly matches a positive whole-minute timeframe. Resampling uses Unix-epoch-aligned UTC buckets and emits only complete target candles assembled from continuous, closed source candles.
+
+Context:
+P0 needs deterministic duplicate/missing detection and basic M15/H1/H4 aggregation without look-ahead.
+
+Reason:
+Explicit identity and bucket rules eliminate machine-local time behavior, ambiguous equality, silent repair, and incomplete higher-timeframe leakage.
+
+Consequences:
+Calendar timeframes and exchange session calendars are not supported in P0. Malformed streams are reported or rejected rather than repaired.
+
+---
+
+## ADR-010 — P0 Raw-Candle Persistence and Test Isolation
+Status: Accepted
+
+Decision:
+Keep domain models independent from EF Core. Persist only P0 instruments and raw candles with database constraints and identity indexes. Raw candle rows are append-only: the EF context rejects tracked mutation and PostgreSQL rejects updates/deletes with a trigger. Use standard .NET appsettings configuration: `ConnectionStrings:TradingBot` in Development and a separate `ConnectionStrings:TestAdmin` in IntegrationTests. Environment variables retain normal override precedence. Integration tests accept only a local admin connection to database `postgres`, create a unique `tradingbot_test_<id>` database, migrate it, and force-drop it in teardown. The passwordless local administrator connection must not appear in Production appsettings.
+
+Context:
+P0 requires real PostgreSQL semantics and immutable source data without Docker/Testcontainers or risk to development/production data.
+
+Reason:
+Application and database enforcement protect provenance, while strict local-host/database-name guards make destructive test lifecycle operations fail closed.
+
+Consequences:
+The local PostgreSQL authentication policy must permit the configured connection, or developers/CI must override it through standard .NET configuration. The administrator role requires database create/drop privileges. Provider corrections need a future explicit workflow and cannot mutate candle rows through ordinary P0 APIs.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

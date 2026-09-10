@@ -11,19 +11,26 @@ Operating model:
 - No Docker dependency for normal coding or tests
 - No Testcontainers
 
-Suggested databases:
-- `tradingbot_dev` for local application development
+Local databases:
+- `tradingbot` for local application development
 - `tradingbot_test_<run-id>` for isolated integration-test runs
 
-Secrets:
-- use `dotnet user-secrets` and/or environment variables
+Configuration:
+- use standard .NET appsettings configuration
+- `appsettings.Development.json` defines `ConnectionStrings:TradingBot` for local development
+- the IntegrationTests project's `appsettings.json` defines `ConnectionStrings:TestAdmin`
+- environment variables such as `ConnectionStrings__TradingBot` and `ConnectionStrings__TestAdmin` override JSON through normal .NET precedence
+- `Verify-P0.ps1` imports a Windows user-scoped `ConnectionStrings__TestAdmin` into the test process when a process override is absent
+- keep Development, Integration Test, and Production configuration separate
+- never put the passwordless local `postgres` administrator connection into Production appsettings
+- use user-secrets and/or environment overrides when credentials are required
 - never commit database passwords, exchange keys, OAuth tokens, or production connection strings
 
 Integration-test safety:
-- require an explicit test-admin connection
+- load the explicit `ConnectionStrings:TestAdmin` connection from IntegrationTests configuration
 - generated DB names must begin with `tradingbot_test_`
 - refuse drop/reset commands if the DB name fails the test-name guard
-- never target `tradingbot_dev`
+- never target `tradingbot`
 - never target a production host/database
 - apply migrations before tests
 - clean up the temporary DB in teardown/finally

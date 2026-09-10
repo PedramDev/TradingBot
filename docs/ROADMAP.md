@@ -3,7 +3,7 @@
 Only one phase should be actively implemented at a time.
 
 ## P0 — Data + Testing Infrastructure
-Status: NOT STARTED
+Status: COMPLETE
 
 Deliverables:
 - .NET solution/projects
@@ -22,7 +22,7 @@ Deliverables:
 No strategy logic.
 
 ## P1 — Candle Features + ATR
-Status: BLOCKED BY P0
+Status: NOT STARTED
 
 - True Range
 - ATR

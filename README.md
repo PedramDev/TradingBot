@@ -67,6 +67,42 @@ Docker و Testcontainers در محیط Local Development/Test استفاده ن�
 3. HOW — معامله چگونه اجرا و مدیریت شود؟
 
 تا قبل از عبور از Backtest، Walk-Forward، Robustness، Paper Trading و Shadow Trading، Live Auto Trading ممنوع است.
+
+## P0 build and test commands
+
+Prerequisites:
+
+- Windows with the .NET SDK selected by `global.json`;
+- native PostgreSQL running locally for integration tests;
+- development connection `ConnectionStrings:TradingBot` in `appsettings.Development.json`;
+- integration administrator connection `ConnectionStrings:TestAdmin` in `tests/TradingBot.IntegrationTests/appsettings.json`.
+
+Run the complete P0 verification from PowerShell:
+
+```powershell
+.\scripts\Verify-P0.ps1
+```
+
+Run restore, build, and unit tests without PostgreSQL:
+
+```powershell
+.\scripts\Verify-P0.ps1 -UnitOnly
+```
+
+Equivalent CI-ready commands are:
+
+```powershell
+dotnet tool restore
+dotnet restore TradingBot.sln
+dotnet build TradingBot.sln --configuration Release --no-restore
+dotnet test tests/TradingBot.UnitTests/TradingBot.UnitTests.csproj --configuration Release --no-build --no-restore
+dotnet test tests/TradingBot.IntegrationTests/TradingBot.IntegrationTests.csproj --configuration Release --no-build --no-restore
+```
+
+The integration harness creates a unique `tradingbot_test_<id>` database, applies EF Core migrations, and drops it in teardown. It refuses non-local admin hosts, any admin database other than `postgres`, and unsafe test database names. Docker and Testcontainers are not used.
+
+Standard .NET environment variables override JSON configuration, for example `ConnectionStrings__TradingBot` and `ConnectionStrings__TestAdmin`. `Verify-P0.ps1` also imports a Windows user-scoped `ConnectionStrings__TestAdmin` into its child test process when no process override exists. Development and integration-test configuration are separate. No passwordless PostgreSQL administrator connection belongs in Production configuration.
+
 ## Hermes profile configuration
 
 A PowerShell setup is included under `setup/hermes/`.
