@@ -7,14 +7,8 @@ public sealed class ResearchDbContextDesignFactory : IDesignTimeDbContextFactory
 {
     public ResearchDbContext CreateDbContext(string[] args)
     {
-        var connectionString = new Npgsql.NpgsqlConnectionStringBuilder
-        {
-            Host = "localhost",
-            Database = "research_design_only"
-        }.ConnectionString;
-        var options = new DbContextOptionsBuilder<ResearchDbContext>()
-            .UseNpgsql(connectionString)
-            .Options;
+        var options = ResearchDbContextConfiguration.ConfigureTradingBotDatabase(
+            new DbContextOptionsBuilder<ResearchDbContext>()).Options;
         return new ResearchDbContext(options);
     }
 }

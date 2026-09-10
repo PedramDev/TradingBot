@@ -7,6 +7,8 @@ namespace Research.Infrastructure.IntegrationTests;
 
 public sealed class ResearchDbContextModelTests
 {
+    private const string TradingBotConnectionVariable = "ConnectionStrings__TradingBotDb";
+
     [Fact]
     public void Model_MapsResearchRunPivotOutcomeMetricAndCandleTables()
     {
@@ -28,6 +30,10 @@ public sealed class ResearchDbContextModelTests
         Assert.Contains("trade_outcomes", tableNames);
         Assert.Contains("backtest_metrics", tableNames);
 
+        Assert.All(
+            context.Model.GetEntityTypes(),
+            entityType => Assert.Equal("research", entityType.GetSchema()));
+
         var runProperties = context.Model.FindEntityType(typeof(Research.Infrastructure.Persistence.Entities.BacktestRunEntity))!
             .GetProperties()
             .Select(property => property.Name)
@@ -39,6 +45,28 @@ public sealed class ResearchDbContextModelTests
         Assert.Equal(["RunId", "PivotId"], pivotType.FindPrimaryKey()!.Properties.Select(property => property.Name));
         var designModel = context.GetService<IDesignTimeModel>().Model;
         Assert.NotEmpty(designModel.FindEntityType(typeof(Research.Infrastructure.Persistence.Entities.ResearchCandleEntity))!.GetCheckConstraints());
+    }
+
+    [Fact]
+    public void DesignFactory_UsesNamedTradingBotConnectionStringWithoutAddingSearchPath()
+    {
+        var original = Environment.GetEnvironmentVariable(TradingBotConnectionVariable);
+        const string connectionString = "Host=localhost;Database=trading_bot;Username=postgres";
+
+        try
+        {
+            Environment.SetEnvironmentVariable(TradingBotConnectionVariable, connectionString);
+
+            using var context = new ResearchDbContextDesignFactory().CreateDbContext([]);
+            var configured = new Npgsql.NpgsqlConnectionStringBuilder(context.Database.GetConnectionString());
+
+            Assert.Equal("trading_bot", configured.Database);
+            Assert.True(string.IsNullOrWhiteSpace(configured.SearchPath));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(TradingBotConnectionVariable, original);
+        }
     }
 
     [Theory]
