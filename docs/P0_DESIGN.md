@@ -77,10 +77,10 @@ A target candle becomes available only at its CloseTimeUtc; resampling never exp
 
 P0 has no strategy parameters. PostgreSQL uses standard .NET configuration:
 
-- `appsettings.Development.json` contains `ConnectionStrings:TradingBot` for the native local `tradingbot` development database;
+- `appsettings.Development.json` contains the non-secret `ConnectionStrings:TradingBotDb` fallback for the native local `trading_bot` development database;
 - `tests/TradingBot.IntegrationTests/appsettings.json` contains `ConnectionStrings:TestAdmin` for the native local `postgres` administrator database;
 - `AddEnvironmentVariables` is loaded after JSON for integration tests, so `ConnectionStrings__TestAdmin` overrides the file through normal .NET precedence;
-- future application hosts use the standard environment-specific appsettings chain, so `ConnectionStrings__TradingBot` can override development JSON.
+- future application hosts use the standard environment-specific appsettings chain, so `ConnectionStrings__TradingBotDb` can override development JSON.
 
 `TestAdmin` is never used as an application database connection. It may only create/drop guarded `tradingbot_test_<id>` databases; migrations and tests run against the generated database connection. Development, integration-test, and future Production configuration remain separate. No passwordless PostgreSQL administrator connection is placed in Production configuration, and no credentials are committed.
 

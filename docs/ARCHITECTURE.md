@@ -37,7 +37,7 @@ Hermes / IDE
   -> dotnet CLI
   -> local application processes
   -> PostgreSQL Windows Service
-     |- tradingbot_dev
+     |- trading_bot
      `- isolated tradingbot_test_<run-id> databases
 ```
 

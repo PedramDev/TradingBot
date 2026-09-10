@@ -18,7 +18,7 @@ For deterministic:
 ### Integration tests
 Use the native PostgreSQL Windows service. Docker/Testcontainers are intentionally not part of local tests.
 
-Each integration-test run must use an isolated database such as `tradingbot_test_<run-id>` and must never target `tradingbot_dev` or production.
+Each integration-test run must use an isolated database such as `tradingbot_test_<run-id>` and must never target `trading_bot` or production.
 
 Recommended lifecycle:
 1. Connect using a local test-admin connection supplied through user-secrets/environment.

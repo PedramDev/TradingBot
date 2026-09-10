@@ -117,7 +117,7 @@ only where profiling supports it.
 
 DB-dependent logic must run against the real native PostgreSQL service installed on the Windows development machine.
 
-Integration tests must never use `tradingbot` or any production database. The test harness should create an isolated database (for example `tradingbot_test_<run-id>`), apply EF Core migrations, run the test scope, and drop the database afterward. A reusable reset mechanism may be added later if it preserves isolation.
+Integration tests must never use `trading_bot` or any production database. The test harness should create an isolated database (for example `tradingbot_test_<run-id>`), apply EF Core migrations, run the test scope, and drop the database afterward. A reusable reset mechanism may be added later if it preserves isolation.
 
 Do not use Testcontainers or Docker for local tests. Do not claim PostgreSQL correctness from SQLite tests.
 
@@ -126,9 +126,9 @@ Do not use Testcontainers or Docker for local tests. Do not claim PostgreSQL cor
 
 Recommended native PostgreSQL databases:
 
-- `tradingbot` — local manual/development application data
+- `trading_bot` — local manual/development application data
 - `tradingbot_test_<run-id>` — short-lived integration-test database
 
-Connection strings use standard .NET configuration. `appsettings.Development.json` defines the passwordless native-local `ConnectionStrings:TradingBot`; IntegrationTests has a separate `ConnectionStrings:TestAdmin`. Environment variables and user-secrets may override JSON through normal .NET precedence. Do not commit passwords, and do not place the passwordless local administrator connection in Production appsettings.
+Connection strings use standard .NET configuration. `appsettings.Development.json` defines the non-secret native-local `ConnectionStrings:TradingBotDb` fallback; IntegrationTests has a separate `ConnectionStrings:TestAdmin`. `ConnectionStrings__TradingBotDb`, other environment variables, and user-secrets may override JSON through normal .NET precedence. Do not commit passwords, and do not place the passwordless local administrator connection in Production appsettings.
 
 A test-admin connection may point to the local PostgreSQL server/default admin database solely to create/drop isolated test databases. The harness must guard against destructive operations when the target name does not match the configured test naming convention.

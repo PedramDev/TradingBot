@@ -12,14 +12,14 @@ Operating model:
 - No Testcontainers
 
 Local databases:
-- `tradingbot` for local application development
+- `trading_bot` for local application development
 - `tradingbot_test_<run-id>` for isolated integration-test runs
 
 Configuration:
 - use standard .NET appsettings configuration
-- `appsettings.Development.json` defines `ConnectionStrings:TradingBot` for local development
+- `appsettings.Development.json` defines the non-secret fallback `ConnectionStrings:TradingBotDb` for local development
 - the IntegrationTests project's `appsettings.json` defines `ConnectionStrings:TestAdmin`
-- environment variables such as `ConnectionStrings__TradingBot` and `ConnectionStrings__TestAdmin` override JSON through normal .NET precedence
+- environment variables such as `ConnectionStrings__TradingBotDb` and `ConnectionStrings__TestAdmin` override JSON through normal .NET precedence
 - `Verify-P0.ps1` imports a Windows user-scoped `ConnectionStrings__TestAdmin` into the test process when a process override is absent
 - keep Development, Integration Test, and Production configuration separate
 - never put the passwordless local `postgres` administrator connection into Production appsettings
@@ -30,7 +30,7 @@ Integration-test safety:
 - load the explicit `ConnectionStrings:TestAdmin` connection from IntegrationTests configuration
 - generated DB names must begin with `tradingbot_test_`
 - refuse drop/reset commands if the DB name fails the test-name guard
-- never target `tradingbot`
+- never target `trading_bot`
 - never target a production host/database
 - apply migrations before tests
 - clean up the temporary DB in teardown/finally

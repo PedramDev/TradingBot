@@ -130,6 +130,8 @@ Calendar timeframes and exchange session calendars are not supported in P0. Malf
 ## ADR-010 — P0 Raw-Candle Persistence and Test Isolation
 Status: Accepted
 
+The Development connection-string name and local application database in this decision are superseded by ADR-011. The IntegrationTests `TestAdmin` policy is unchanged.
+
 Decision:
 Keep domain models independent from EF Core. Persist only P0 instruments and raw candles with database constraints and identity indexes. Raw candle rows are append-only: the EF context rejects tracked mutation and PostgreSQL rejects updates/deletes with a trigger. Use standard .NET appsettings configuration: `ConnectionStrings:TradingBot` in Development and a separate `ConnectionStrings:TestAdmin` in IntegrationTests. Environment variables retain normal override precedence. Integration tests accept only a local admin connection to database `postgres`, create a unique `tradingbot_test_<id>` database, migrate it, and force-drop it in teardown. The passwordless local administrator connection must not appear in Production appsettings.
 
@@ -141,6 +143,26 @@ Application and database enforcement protect provenance, while strict local-host
 
 Consequences:
 The local PostgreSQL authentication policy must permit the configured connection, or developers/CI must override it through standard .NET configuration. The administrator role requires database create/drop privileges. Provider corrections need a future explicit workflow and cannot mutate candle rows through ordinary P0 APIs.
+
+---
+
+## ADR-011 — Canonical Application Database Connection Name
+Status: Accepted
+
+Decision:
+Use `ConnectionStrings:TradingBotDb` as the canonical application connection-string key. The standard environment override is `ConnectionStrings__TradingBotDb`. Local development targets PostgreSQL at `localhost:5432`, database `trading_bot`, with username `trading_bot`. Passwords and other credentials remain external to the repository. The separate IntegrationTests `ConnectionStrings:TestAdmin` lifecycle connection is unchanged.
+
+Context:
+The project owner established `TradingBotDb` as the canonical connection name and supplied credentials through the process environment. Earlier P0 documentation and binding used `TradingBot`.
+
+Alternatives considered:
+Retain `TradingBot` or introduce a fallback alias. Both would leave two application connection names and make configuration failures less explicit.
+
+Reason:
+A single canonical name gives standard .NET configuration one unambiguous binding target while preserving environment-variable precedence and keeping secrets outside source control.
+
+Consequences:
+Application hosts must provide `ConnectionStrings:TradingBotDb` through appsettings, user-secrets, or environment configuration. The legacy `ConnectionStrings:TradingBot` key is intentionally not accepted. Integration tests continue to create and migrate isolated `tradingbot_test_<id>` databases through `TestAdmin`; they do not run against `trading_bot`.
 
 ---
 

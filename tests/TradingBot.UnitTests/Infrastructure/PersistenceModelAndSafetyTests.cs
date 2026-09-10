@@ -227,14 +227,14 @@ public sealed class PersistenceModelAndSafetyTests
     }
 
     [Fact]
-    public void AddTradingBotPersistence_UsesStandardTradingBotConnectionString()
+    public void AddTradingBotPersistence_UsesCanonicalTradingBotDbConnectionString()
     {
         const string connectionString =
-            "Host=localhost;Port=5432;Database=tradingbot;Username=postgres;Pooling=true";
+            "Host=localhost;Port=5432;Database=trading_bot;Username=trading_bot;Pooling=true";
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:TradingBot"] = connectionString,
+                ["ConnectionStrings:TradingBotDb"] = connectionString,
             })
             .Build();
         var services = new ServiceCollection();
@@ -247,9 +247,25 @@ public sealed class PersistenceModelAndSafetyTests
     }
 
     [Fact]
-    public void AddTradingBotPersistence_WhenTradingBotConnectionIsMissing_RejectsConfiguration()
+    public void AddTradingBotPersistence_WhenTradingBotDbConnectionIsMissing_RejectsConfiguration()
     {
         var configuration = new ConfigurationBuilder().Build();
+        var services = new ServiceCollection();
+
+        Assert.Throws<InvalidOperationException>(
+            () => services.AddTradingBotPersistence(configuration));
+    }
+
+    [Fact]
+    public void AddTradingBotPersistence_WhenOnlyLegacyTradingBotConnectionExists_RejectsConfiguration()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:TradingBot"] =
+                    "Host=localhost;Port=5432;Database=legacy;Username=legacy",
+            })
+            .Build();
         var services = new ServiceCollection();
 
         Assert.Throws<InvalidOperationException>(
