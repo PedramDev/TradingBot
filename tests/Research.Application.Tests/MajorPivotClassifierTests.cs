@@ -85,6 +85,40 @@ public sealed class MajorPivotClassifierTests
         Assert.Equal(0m, histogram[3]);
     }
 
+    [Fact]
+    public void CalculateHistogram_WithKnownValues_ProducesExpectedPositiveThenNegativeValues()
+    {
+        var histogram = MacdCalculator.CalculateHistogram([1m, 2m, 3m, 5m, 4m], 2, 3, 2);
+
+        Assert.Equal(0.083333333333m, histogram[3]!.Value, 12);
+        Assert.Equal(-0.092592592593m, histogram[4]!.Value, 12);
+    }
+
+    [Fact]
+    public void Detect_WithIdenticalDatasetAndConfiguration_ProducesIdenticalMinorAndMajorSequence()
+    {
+        var candles = PriceSeries([10, 9, 8, 7, 6, 7, 8, 9, 10, 12, 14, 12, 10, 9, 8]);
+        var parameters = new PivotParameters(2, 2, 0.38m, 2, 3, 2);
+        var detector = new JtPivotDetector();
+
+        Assert.Equal(detector.Detect(candles, parameters), detector.Detect(candles, parameters));
+    }
+
+    [Fact]
+    public void Replay_DoesNotExposeMajorPivotBeforeAllMajorConditionsAreConfirmed()
+    {
+        var candles = PriceSeries([10, 9, 8, 7, 6, 7, 8, 9, 10, 12, 14, 12, 10, 9, 8]);
+        var parameters = new PivotParameters(2, 2, 0.38m, 2, 3, 2);
+        var pivots = new JtPivotDetector().Detect(candles, parameters);
+        var major = Assert.Single(pivots, pivot => pivot.Level == PivotLevel.Major && pivot.Kind == PivotKind.High);
+
+        var frames = new Research.Application.Backtesting.SequentialBacktestKernel().Replay(candles, pivots);
+        var confirmationPosition = Array.FindIndex(candles.ToArray(), candle => candle.Sequence == major.ConfirmationIndex);
+
+        Assert.DoesNotContain(major, frames[confirmationPosition - 1].AvailablePivots);
+        Assert.Contains(major, frames[confirmationPosition].AvailablePivots);
+    }
+
     private static IReadOnlyList<ResearchCandle> PriceSeries(decimal[] closes)
     {
         return closes.Select((close, index) =>

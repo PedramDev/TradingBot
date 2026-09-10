@@ -1,0 +1,86 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Research.Contracts;
+using Research.Domain.Metrics;
+using Research.Domain.Pivots;
+using Research.Domain.Runs;
+using Research.Infrastructure.Persistence;
+using Research.Infrastructure.Repositories;
+
+namespace Research.Infrastructure.IntegrationTests;
+
+public sealed class EfBacktestResultStoreTests
+{
+    [Fact]
+    public async Task SaveAsync_WhenPivotIdentityDoesNotMatchRun_RejectsBeforeConnecting()
+    {
+        var connectionString = new NpgsqlConnectionStringBuilder
+        {
+            Host = "localhost",
+            Database = "must_not_connect"
+        }.ConnectionString;
+        var options = new DbContextOptionsBuilder<ResearchDbContext>().UseNpgsql(connectionString).Options;
+        await using var context = new ResearchDbContext(options);
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = new BacktestRun(
+            Guid.NewGuid(), "JT-PIVOT-001", 1, "dataset-v1", "feature-v1", "{}", "BTCUSDT", "M15",
+            start, start.AddHours(1), start, start.AddSeconds(1), BacktestRunStatus.Completed, null);
+        var mismatchedPivot = new PivotEvent(
+            Guid.NewGuid(), "JT-PIVOT-001", 1, "ETHUSDT", "M15", PivotKind.High, PivotLevel.Minor,
+            1, 4, start.AddMinutes(15), start.AddHours(1), 10m, null, null);
+        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new EfBacktestResultStore(context).SaveAsync(
+                new BacktestResult(run, [mismatchedPivot], [], [], metrics),
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SaveAsync_WhenMetricsDoNotMatchOutcomes_RejectsBeforeConnecting()
+    {
+        await using var context = CreateContext();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = CreateRun(start);
+        var outcome = new TradeOutcome(Guid.NewGuid(), 1m, 1.5m, 0.2m, start.AddMinutes(5), start.AddMinutes(10));
+        var incorrectMetrics = new PerformanceMetrics(1, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new EfBacktestResultStore(context).SaveAsync(
+                new BacktestResult(run, [], [], [outcome], incorrectMetrics),
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SaveAsync_WhenMajorReferencesItselfInsteadOfMinor_RejectsBeforeConnecting()
+    {
+        await using var context = CreateContext();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = CreateRun(start);
+        var pivotId = Guid.NewGuid();
+        var invalidMajor = new PivotEvent(
+            pivotId, "JT-PIVOT-001", 1, "BTCUSDT", "M15", PivotKind.High, PivotLevel.Major,
+            1, 4, start.AddMinutes(15), start.AddHours(1), 10m, pivotId, null);
+        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new EfBacktestResultStore(context).SaveAsync(
+                new BacktestResult(run, [invalidMajor], [], [], metrics),
+                CancellationToken.None));
+    }
+
+    private static ResearchDbContext CreateContext()
+    {
+        var connectionString = new NpgsqlConnectionStringBuilder
+        {
+            Host = "localhost",
+            Database = "must_not_connect"
+        }.ConnectionString;
+        var options = new DbContextOptionsBuilder<ResearchDbContext>().UseNpgsql(connectionString).Options;
+        return new ResearchDbContext(options);
+    }
+
+    private static BacktestRun CreateRun(DateTimeOffset start) => new(
+        Guid.NewGuid(), "JT-PIVOT-001", 1, "dataset-v1", "feature-v1", "{}", "BTCUSDT", "M15",
+        start, start.AddHours(1), start, start.AddSeconds(1), BacktestRunStatus.Completed, null);
+}

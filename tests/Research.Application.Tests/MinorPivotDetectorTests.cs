@@ -131,6 +131,17 @@ public sealed class MinorPivotDetectorTests
         Assert.Throws<ArgumentException>(() => new JtPivotDetector().DetectMinor(candles, PivotParameters.Default));
     }
 
+    [Fact]
+    public void Detect_WhenCancellationIsRequested_StopsProcessing()
+    {
+        var candles = Series([1, 2, 3, 10, 4, 3, 2], [0, 0, 0, 0, 0, 0, 0]);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            new JtPivotDetector().Detect(candles, PivotParameters.Default, cancellation.Token));
+    }
+
     internal static IReadOnlyList<ResearchCandle> Series(int[] highs, int[] lows)
     {
         return highs.Select((high, index) => Candle(index, high, lows[index], Math.Clamp(1m, lows[index], high))).ToArray();

@@ -1,4 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Research.Infrastructure.Persistence;
 
 namespace Research.Infrastructure.IntegrationTests;
@@ -8,8 +10,13 @@ public sealed class ResearchDbContextModelTests
     [Fact]
     public void Model_MapsResearchRunPivotOutcomeMetricAndCandleTables()
     {
+        var connectionString = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = "localhost",
+            Database = "metadata_only"
+        }.ConnectionString;
         var options = new DbContextOptionsBuilder<ResearchDbContext>()
-            .UseNpgsql("Host=localhost;Database=metadata_only;Username=unused;Password=unused")
+            .UseNpgsql(connectionString)
             .Options;
         using var context = new ResearchDbContext(options);
 
@@ -27,6 +34,11 @@ public sealed class ResearchDbContextModelTests
             .ToHashSet();
         Assert.Contains("LifecycleStatus", runProperties);
         Assert.Contains("LiveEligible", runProperties);
+
+        var pivotType = context.Model.FindEntityType(typeof(Research.Infrastructure.Persistence.Entities.PivotEventEntity))!;
+        Assert.Equal(["RunId", "PivotId"], pivotType.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        var designModel = context.GetService<IDesignTimeModel>().Model;
+        Assert.NotEmpty(designModel.FindEntityType(typeof(Research.Infrastructure.Persistence.Entities.ResearchCandleEntity))!.GetCheckConstraints());
     }
 
     [Theory]

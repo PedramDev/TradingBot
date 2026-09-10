@@ -13,17 +13,20 @@ public sealed class JtPivotDetector
 
     public IReadOnlyList<PivotEvent> Detect(
         IReadOnlyList<ResearchCandle> candles,
-        PivotParameters parameters)
+        PivotParameters parameters,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(candles);
         ArgumentNullException.ThrowIfNull(parameters);
 
-        var minorPivots = DetectMinor(candles, parameters);
+        cancellationToken.ThrowIfCancellationRequested();
+        var minorPivots = DetectMinor(candles, parameters, cancellationToken);
         var histogram = MacdCalculator.CalculateHistogram(
             candles.Select(candle => candle.Close).ToArray(),
             parameters.MacdFast,
             parameters.MacdSlow,
-            parameters.MacdSignal);
+            parameters.MacdSignal,
+            cancellationToken);
         var positionBySequence = candles
             .Select((candle, position) => (candle.Sequence, Position: position))
             .ToDictionary(item => item.Sequence, item => item.Position);
@@ -32,6 +35,7 @@ public sealed class JtPivotDetector
 
         foreach (var pivot in minorPivots)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!pivot.PreviousOppositePivotId.HasValue ||
                 !minorById.TryGetValue(pivot.PreviousOppositePivotId.Value, out var previousOpposite))
             {
@@ -92,7 +96,8 @@ public sealed class JtPivotDetector
 
     public IReadOnlyList<PivotEvent> DetectMinor(
         IReadOnlyList<ResearchCandle> candles,
-        PivotParameters parameters)
+        PivotParameters parameters,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(candles);
         ArgumentNullException.ThrowIfNull(parameters);
@@ -101,6 +106,7 @@ public sealed class JtPivotDetector
         var results = new List<PivotEvent>();
         foreach (var candle in candles)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             results.AddRange(stream.Push(candle));
         }
 

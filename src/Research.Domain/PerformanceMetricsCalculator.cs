@@ -1,6 +1,4 @@
-using Research.Domain.Metrics;
-
-namespace Research.Application.Metrics;
+namespace Research.Domain.Metrics;
 
 public sealed class PerformanceMetricsCalculator
 {

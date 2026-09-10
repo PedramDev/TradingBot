@@ -6,7 +6,8 @@ public static class MacdCalculator
         IReadOnlyList<decimal> values,
         int fastPeriod,
         int slowPeriod,
-        int signalPeriod)
+        int signalPeriod,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(values);
         if (fastPeriod <= 0 || slowPeriod <= 0 || fastPeriod >= slowPeriod)
@@ -19,13 +20,15 @@ public static class MacdCalculator
             throw new ArgumentOutOfRangeException(nameof(signalPeriod));
         }
 
-        var fast = CalculateEma(values, fastPeriod);
-        var slow = CalculateEma(values, slowPeriod);
+        cancellationToken.ThrowIfCancellationRequested();
+        var fast = CalculateEma(values, fastPeriod, cancellationToken);
+        var slow = CalculateEma(values, slowPeriod, cancellationToken);
         var macd = new decimal?[values.Count];
         var validMacd = new List<decimal>();
         var validIndexes = new List<int>();
         for (var index = 0; index < values.Count; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (fast[index].HasValue && slow[index].HasValue)
             {
                 macd[index] = fast[index]!.Value - slow[index]!.Value;
@@ -35,7 +38,7 @@ public static class MacdCalculator
         }
 
         var histogram = new decimal?[values.Count];
-        var signal = CalculateEma(validMacd, signalPeriod);
+        var signal = CalculateEma(validMacd, signalPeriod, cancellationToken);
         for (var validIndex = 0; validIndex < validMacd.Count; validIndex++)
         {
             if (signal[validIndex].HasValue)
@@ -47,7 +50,10 @@ public static class MacdCalculator
         return histogram;
     }
 
-    private static decimal?[] CalculateEma(IReadOnlyList<decimal> values, int period)
+    private static decimal?[] CalculateEma(
+        IReadOnlyList<decimal> values,
+        int period,
+        CancellationToken cancellationToken)
     {
         var result = new decimal?[values.Count];
         if (values.Count < period)
@@ -58,6 +64,7 @@ public static class MacdCalculator
         var seed = 0m;
         for (var index = 0; index < period; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             seed += values[index];
         }
 
@@ -66,6 +73,7 @@ public static class MacdCalculator
         var alpha = 2m / (period + 1m);
         for (var index = period; index < values.Count; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             result[index] = (alpha * values[index]) + ((1m - alpha) * result[index - 1]!.Value);
         }
 

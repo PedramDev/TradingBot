@@ -28,4 +28,24 @@ public sealed class BacktestKernelTests
 
         Assert.Equal(kernel.Replay(candles, pivots), kernel.Replay(candles, pivots));
     }
+
+    [Fact]
+    public void Replay_WhenCancellationIsRequested_StopsProcessing()
+    {
+        var candles = MinorPivotDetectorTests.Series([1, 2, 3, 10, 4, 3, 2], [0, 0, 0, 0, 0, 0, 0]);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            new SequentialBacktestKernel().Replay(candles, [], cancellation.Token));
+    }
+
+    [Fact]
+    public void Replay_WhenCandlesAreOutOfOrder_RejectsInputBeforeProducingFrames()
+    {
+        var candles = MinorPivotDetectorTests.Series([1, 2, 3, 10, 4, 3, 2], [0, 0, 0, 0, 0, 0, 0]).ToArray();
+        (candles[3], candles[4]) = (candles[4], candles[3]);
+
+        Assert.Throws<ArgumentException>(() => new SequentialBacktestKernel().Replay(candles, []));
+    }
 }

@@ -71,15 +71,23 @@ public sealed class PostgreSqlPersistenceTests
         await using (var context = new ResearchDbContext(options))
         {
             await new EfBacktestResultStore(context).SaveAsync(
-                new BacktestResult(run, [pivot], [], metrics),
+                new BacktestResult(run, [pivot], [], [], metrics),
                 CancellationToken.None);
         }
 
         await using (var context = new ResearchDbContext(options))
         {
-            Assert.Equal(1, await context.BacktestRuns.CountAsync(CancellationToken.None));
-            Assert.Equal(pivotId, await context.PivotEvents.Select(item => item.PivotId).SingleAsync(CancellationToken.None));
-            Assert.Equal(1, await context.BacktestMetrics.CountAsync(CancellationToken.None));
+            var secondRun = run with { RunId = Guid.NewGuid() };
+            await new EfBacktestResultStore(context).SaveAsync(
+                new BacktestResult(secondRun, [pivot], [], [], metrics),
+                CancellationToken.None);
+        }
+
+        await using (var context = new ResearchDbContext(options))
+        {
+            Assert.Equal(2, await context.BacktestRuns.CountAsync(CancellationToken.None));
+            Assert.Equal(2, await context.PivotEvents.CountAsync(item => item.PivotId == pivotId, CancellationToken.None));
+            Assert.Equal(2, await context.BacktestMetrics.CountAsync(CancellationToken.None));
         }
     }
 

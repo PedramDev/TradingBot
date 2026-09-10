@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Research.Application.Metrics;
 using Research.Application.Pivots;
 using Research.Contracts;
 using Research.Domain.Metrics;
@@ -36,8 +35,10 @@ public sealed class ResearchBacktestEngine(
                 request.DatasetVersion),
             cancellationToken);
 
-        var pivots = new JtPivotDetector().Detect(candles, request.Parameters);
-        _ = new SequentialBacktestKernel().Replay(candles, pivots);
+        ValidateLoadedCandles(candles, request);
+        cancellationToken.ThrowIfCancellationRequested();
+        var pivots = new JtPivotDetector().Detect(candles, request.Parameters, cancellationToken);
+        var frames = new SequentialBacktestKernel().Replay(candles, pivots, cancellationToken);
         IReadOnlyList<TradeOutcome> outcomes = [];
         var metrics = new PerformanceMetricsCalculator().Calculate(outcomes, request.FromUtc, request.ToUtc);
         var completedAt = clock.UtcNow;
@@ -57,7 +58,7 @@ public sealed class ResearchBacktestEngine(
             completedAt,
             BacktestRunStatus.Completed,
             request.RandomSeed);
-        var result = new BacktestResult(run, pivots, outcomes, metrics);
+        var result = new BacktestResult(run, pivots, frames, outcomes, metrics);
         await resultStore.SaveAsync(result, cancellationToken);
         return result;
     }
@@ -97,6 +98,22 @@ public sealed class ResearchBacktestEngine(
         if (request.ToUtc <= request.FromUtc)
         {
             throw new ArgumentOutOfRangeException(nameof(request));
+        }
+    }
+
+    private static void ValidateLoadedCandles(
+        IReadOnlyList<Research.Domain.MarketData.ResearchCandle> candles,
+        ResearchBacktestRequest request)
+    {
+        foreach (var candle in candles)
+        {
+            if (!StringComparer.Ordinal.Equals(candle.Symbol, request.Symbol) ||
+                !StringComparer.Ordinal.Equals(candle.Timeframe, request.Timeframe) ||
+                candle.CloseTimeUtc < request.FromUtc ||
+                candle.CloseTimeUtc > request.ToUtc)
+            {
+                throw new InvalidDataException("The candle source returned data outside the requested identity or UTC range.");
+            }
         }
     }
 

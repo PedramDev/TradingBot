@@ -79,7 +79,14 @@ namespace Research.Infrastructure.Persistence.Migrations
 
                     b.HasKey("RunId");
 
-                    b.ToTable("backtest_metrics", "research");
+                    b.ToTable("backtest_metrics", "research", t =>
+                        {
+                            t.HasCheckConstraint("CK_backtest_metrics_counts", "\"TradeCount\" >= 0 AND \"LongestLosingStreak\" >= 0");
+
+                            t.HasCheckConstraint("CK_backtest_metrics_nonnegative", "\"MaximumDrawdownR\" >= 0 AND \"AverageMfeR\" >= 0 AND \"AverageMaeR\" >= 0 AND \"AverageTimeInTradeTicks\" >= 0");
+
+                            t.HasCheckConstraint("CK_backtest_metrics_rates", "\"WinRate\" >= 0 AND \"WinRate\" <= 1 AND \"Exposure\" >= 0 AND \"Exposure\" <= 1");
+                        });
                 });
 
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.BacktestRunEntity", b =>
@@ -152,13 +159,22 @@ namespace Research.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("StrategyCode", "RulesetVersion", "StartedAtUtc");
 
-                    b.ToTable("backtest_runs", "research");
+                    b.ToTable("backtest_runs", "research", t =>
+                        {
+                            t.HasCheckConstraint("CK_backtest_runs_completion", "\"CompletedAtUtc\" IS NULL OR \"CompletedAtUtc\" >= \"StartedAtUtc\"");
+
+                            t.HasCheckConstraint("CK_backtest_runs_range", "\"ToUtc\" > \"FromUtc\"");
+
+                            t.HasCheckConstraint("CK_backtest_runs_research_only", "\"LifecycleStatus\" = 'Research' AND \"LiveEligible\" = FALSE");
+                        });
                 });
 
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.PivotEventEntity", b =>
                 {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("PivotId")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("BasePivotId")
@@ -202,9 +218,6 @@ namespace Research.Infrastructure.Persistence.Migrations
                     b.Property<int>("RulesetVersion")
                         .HasColumnType("integer");
 
-                    b.Property<Guid>("RunId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("StrategyCode")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -220,11 +233,18 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
-                    b.HasKey("PivotId");
+                    b.HasKey("RunId", "PivotId");
 
                     b.HasIndex("RunId", "ConfirmationTimeUtc");
 
-                    b.ToTable("pivot_events", "research");
+                    b.ToTable("pivot_events", "research", t =>
+                        {
+                            t.HasCheckConstraint("CK_pivot_events_index", "\"ConfirmationIndex\" >= \"OccurrenceIndex\"");
+
+                            t.HasCheckConstraint("CK_pivot_events_level", "(\"Level\" = 'Minor' AND \"BasePivotId\" IS NULL) OR (\"Level\" = 'Major' AND \"BasePivotId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_pivot_events_time", "\"ConfirmationTimeUtc\" >= \"OccurrenceTimeUtc\"");
+                        });
                 });
 
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.ResearchCandleEntity", b =>
@@ -285,7 +305,18 @@ namespace Research.Infrastructure.Persistence.Migrations
                     b.HasIndex("DatasetVersion", "Symbol", "Timeframe", "Sequence")
                         .IsUnique();
 
-                    b.ToTable("candles", "research");
+                    b.ToTable("candles", "research", t =>
+                        {
+                            t.HasCheckConstraint("CK_candles_high", "\"High\" >= \"Open\" AND \"High\" >= \"Close\" AND \"High\" >= \"Low\"");
+
+                            t.HasCheckConstraint("CK_candles_low", "\"Low\" <= \"Open\" AND \"Low\" <= \"Close\" AND \"Low\" <= \"High\"");
+
+                            t.HasCheckConstraint("CK_candles_sequence", "\"Sequence\" >= 0");
+
+                            t.HasCheckConstraint("CK_candles_time", "\"CloseTimeUtc\" > \"OpenTimeUtc\"");
+
+                            t.HasCheckConstraint("CK_candles_volume", "\"Volume\" IS NULL OR \"Volume\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.TradeOutcomeEntity", b =>
@@ -319,7 +350,12 @@ namespace Research.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RunId", "ExitTimeUtc");
 
-                    b.ToTable("trade_outcomes", "research");
+                    b.ToTable("trade_outcomes", "research", t =>
+                        {
+                            t.HasCheckConstraint("CK_trade_outcomes_excursions", "\"MfeR\" >= 0 AND \"MaeR\" >= 0");
+
+                            t.HasCheckConstraint("CK_trade_outcomes_time", "\"ExitTimeUtc\" > \"EntryTimeUtc\"");
+                        });
                 });
 
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.BacktestMetricEntity", b =>

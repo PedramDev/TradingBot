@@ -17,7 +17,14 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
 
         modelBuilder.Entity<ResearchCandleEntity>(entity =>
         {
-            entity.ToTable("candles");
+            entity.ToTable("candles", table =>
+            {
+                table.HasCheckConstraint("CK_candles_sequence", "\"Sequence\" >= 0");
+                table.HasCheckConstraint("CK_candles_volume", "\"Volume\" IS NULL OR \"Volume\" >= 0");
+                table.HasCheckConstraint("CK_candles_time", "\"CloseTimeUtc\" > \"OpenTimeUtc\"");
+                table.HasCheckConstraint("CK_candles_high", "\"High\" >= \"Open\" AND \"High\" >= \"Close\" AND \"High\" >= \"Low\"");
+                table.HasCheckConstraint("CK_candles_low", "\"Low\" <= \"Open\" AND \"Low\" <= \"Close\" AND \"Low\" <= \"High\"");
+            });
             entity.HasKey(candle => candle.Id);
             entity.Property(candle => candle.Symbol).HasMaxLength(64);
             entity.Property(candle => candle.Timeframe).HasMaxLength(16);
@@ -33,7 +40,12 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
 
         modelBuilder.Entity<BacktestRunEntity>(entity =>
         {
-            entity.ToTable("backtest_runs");
+            entity.ToTable("backtest_runs", table =>
+            {
+                table.HasCheckConstraint("CK_backtest_runs_range", "\"ToUtc\" > \"FromUtc\"");
+                table.HasCheckConstraint("CK_backtest_runs_completion", "\"CompletedAtUtc\" IS NULL OR \"CompletedAtUtc\" >= \"StartedAtUtc\"");
+                table.HasCheckConstraint("CK_backtest_runs_research_only", "\"LifecycleStatus\" = 'Research' AND \"LiveEligible\" = FALSE");
+            });
             entity.HasKey(run => run.RunId);
             entity.Property(run => run.StrategyCode).HasMaxLength(64);
             entity.Property(run => run.DatasetVersion).HasMaxLength(128);
@@ -48,8 +60,13 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
 
         modelBuilder.Entity<PivotEventEntity>(entity =>
         {
-            entity.ToTable("pivot_events");
-            entity.HasKey(pivot => pivot.PivotId);
+            entity.ToTable("pivot_events", table =>
+            {
+                table.HasCheckConstraint("CK_pivot_events_time", "\"ConfirmationTimeUtc\" >= \"OccurrenceTimeUtc\"");
+                table.HasCheckConstraint("CK_pivot_events_index", "\"ConfirmationIndex\" >= \"OccurrenceIndex\"");
+                table.HasCheckConstraint("CK_pivot_events_level", "(\"Level\" = 'Minor' AND \"BasePivotId\" IS NULL) OR (\"Level\" = 'Major' AND \"BasePivotId\" IS NOT NULL)");
+            });
+            entity.HasKey(pivot => new { pivot.RunId, pivot.PivotId });
             entity.Property(pivot => pivot.StrategyCode).HasMaxLength(64);
             entity.Property(pivot => pivot.Symbol).HasMaxLength(64);
             entity.Property(pivot => pivot.Timeframe).HasMaxLength(16);
@@ -62,7 +79,11 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
 
         modelBuilder.Entity<TradeOutcomeEntity>(entity =>
         {
-            entity.ToTable("trade_outcomes");
+            entity.ToTable("trade_outcomes", table =>
+            {
+                table.HasCheckConstraint("CK_trade_outcomes_time", "\"ExitTimeUtc\" > \"EntryTimeUtc\"");
+                table.HasCheckConstraint("CK_trade_outcomes_excursions", "\"MfeR\" >= 0 AND \"MaeR\" >= 0");
+            });
             entity.HasKey(outcome => outcome.TradeId);
             entity.Property(outcome => outcome.ResultR).HasPrecision(28, 12);
             entity.Property(outcome => outcome.MfeR).HasPrecision(28, 12);
@@ -73,7 +94,12 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
 
         modelBuilder.Entity<BacktestMetricEntity>(entity =>
         {
-            entity.ToTable("backtest_metrics");
+            entity.ToTable("backtest_metrics", table =>
+            {
+                table.HasCheckConstraint("CK_backtest_metrics_counts", "\"TradeCount\" >= 0 AND \"LongestLosingStreak\" >= 0");
+                table.HasCheckConstraint("CK_backtest_metrics_rates", "\"WinRate\" >= 0 AND \"WinRate\" <= 1 AND \"Exposure\" >= 0 AND \"Exposure\" <= 1");
+                table.HasCheckConstraint("CK_backtest_metrics_nonnegative", "\"MaximumDrawdownR\" >= 0 AND \"AverageMfeR\" >= 0 AND \"AverageMaeR\" >= 0 AND \"AverageTimeInTradeTicks\" >= 0");
+            });
             entity.HasKey(metric => metric.RunId);
             foreach (var property in new[]
                      {

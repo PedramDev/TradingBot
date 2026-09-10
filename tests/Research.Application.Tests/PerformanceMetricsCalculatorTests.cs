@@ -1,4 +1,3 @@
-using Research.Application.Metrics;
 using Research.Domain.Metrics;
 
 namespace Research.Application.Tests;

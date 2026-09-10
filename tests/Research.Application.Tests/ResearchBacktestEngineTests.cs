@@ -37,8 +37,28 @@ public sealed class ResearchBacktestEngineTests
         Assert.Contains("\"LeftWindow\":3", result.Run.ParametersJson, StringComparison.Ordinal);
         Assert.Contains("\"TiePolicy\":\"RejectTies\"", result.Run.ParametersJson, StringComparison.Ordinal);
         Assert.Single(result.Pivots);
+        Assert.Equal(candles.Count, result.Frames.Count);
+        Assert.Empty(result.Frames[3].AvailablePivots);
+        Assert.Single(result.Frames[6].AvailablePivots);
         Assert.Empty(result.Outcomes);
         Assert.Equal(0, result.Metrics.TradeCount);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenSourceReturnsAnotherSymbol_RejectsResultWithoutPersisting()
+    {
+        var start = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        var wrongCandle = new ResearchCandle("ETHUSDT", "M15", 0, start, start.AddMinutes(15), 1m, 1m, 1m, 1m, null);
+        var source = new StubCandleSource([wrongCandle]);
+        var store = new RecordingResultStore();
+        var request = new ResearchBacktestRequest(
+            Guid.NewGuid(), "BTCUSDT", "M15", start, start.AddHours(1), "dataset-v1", "pivot-feature-v1",
+            PivotParameters.Default, null);
+        var engine = new ResearchBacktestEngine(source, store, new StubClock(start));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => engine.RunAsync(request, CancellationToken.None));
+
+        Assert.Null(store.Saved);
     }
 
     private sealed class StubCandleSource(IReadOnlyList<ResearchCandle> candles) : IHistoricalCandleSource

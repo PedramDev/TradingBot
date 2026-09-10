@@ -39,6 +39,9 @@ namespace Research.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_backtest_runs", x => x.RunId);
+                    table.CheckConstraint("CK_backtest_runs_completion", "\"CompletedAtUtc\" IS NULL OR \"CompletedAtUtc\" >= \"StartedAtUtc\"");
+                    table.CheckConstraint("CK_backtest_runs_range", "\"ToUtc\" > \"FromUtc\"");
+                    table.CheckConstraint("CK_backtest_runs_research_only", "\"LifecycleStatus\" = 'Research' AND \"LiveEligible\" = FALSE");
                 });
 
             migrationBuilder.CreateTable(
@@ -62,6 +65,11 @@ namespace Research.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_candles", x => x.Id);
+                    table.CheckConstraint("CK_candles_high", "\"High\" >= \"Open\" AND \"High\" >= \"Close\" AND \"High\" >= \"Low\"");
+                    table.CheckConstraint("CK_candles_low", "\"Low\" <= \"Open\" AND \"Low\" <= \"Close\" AND \"Low\" <= \"High\"");
+                    table.CheckConstraint("CK_candles_sequence", "\"Sequence\" >= 0");
+                    table.CheckConstraint("CK_candles_time", "\"CloseTimeUtc\" > \"OpenTimeUtc\"");
+                    table.CheckConstraint("CK_candles_volume", "\"Volume\" IS NULL OR \"Volume\" >= 0");
                 });
 
             migrationBuilder.CreateTable(
@@ -87,6 +95,9 @@ namespace Research.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_backtest_metrics", x => x.RunId);
+                    table.CheckConstraint("CK_backtest_metrics_counts", "\"TradeCount\" >= 0 AND \"LongestLosingStreak\" >= 0");
+                    table.CheckConstraint("CK_backtest_metrics_nonnegative", "\"MaximumDrawdownR\" >= 0 AND \"AverageMfeR\" >= 0 AND \"AverageMaeR\" >= 0 AND \"AverageTimeInTradeTicks\" >= 0");
+                    table.CheckConstraint("CK_backtest_metrics_rates", "\"WinRate\" >= 0 AND \"WinRate\" <= 1 AND \"Exposure\" >= 0 AND \"Exposure\" <= 1");
                     table.ForeignKey(
                         name: "FK_backtest_metrics_backtest_runs_RunId",
                         column: x => x.RunId,
@@ -121,7 +132,10 @@ namespace Research.Infrastructure.Persistence.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_pivot_events", x => x.PivotId);
+                    table.PrimaryKey("PK_pivot_events", x => new { x.RunId, x.PivotId });
+                    table.CheckConstraint("CK_pivot_events_index", "\"ConfirmationIndex\" >= \"OccurrenceIndex\"");
+                    table.CheckConstraint("CK_pivot_events_level", "(\"Level\" = 'Minor' AND \"BasePivotId\" IS NULL) OR (\"Level\" = 'Major' AND \"BasePivotId\" IS NOT NULL)");
+                    table.CheckConstraint("CK_pivot_events_time", "\"ConfirmationTimeUtc\" >= \"OccurrenceTimeUtc\"");
                     table.ForeignKey(
                         name: "FK_pivot_events_backtest_runs_RunId",
                         column: x => x.RunId,
@@ -147,6 +161,8 @@ namespace Research.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_trade_outcomes", x => x.TradeId);
+                    table.CheckConstraint("CK_trade_outcomes_excursions", "\"MfeR\" >= 0 AND \"MaeR\" >= 0");
+                    table.CheckConstraint("CK_trade_outcomes_time", "\"ExitTimeUtc\" > \"EntryTimeUtc\"");
                     table.ForeignKey(
                         name: "FK_trade_outcomes_backtest_runs_RunId",
                         column: x => x.RunId,
