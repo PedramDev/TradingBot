@@ -1,0 +1,42 @@
+Read the project context and all required documents before writing code.
+
+Start ONLY with P0 — Data + Testing Infrastructure from docs/ROADMAP.md.
+
+Do not implement P1 or any trading strategy logic yet.
+
+For P0:
+
+1. Inspect the repository.
+2. Propose the exact .NET solution/project structure consistent with docs/ARCHITECTURE.md.
+3. Identify the minimum domain models required for P0 only.
+4. Define timestamp semantics, Candle invariants, data validation behavior, duplicate handling, missing-candle detection, and basic multi-timeframe resampling rules.
+5. Define the PostgreSQL schema needed for P0 only.
+6. Define the unit and integration acceptance tests before implementation.
+7. Implement the smallest correct P0 solution in C#/.NET 10.
+8. Configure integration tests against native local PostgreSQL using a safely isolated temporary test database; do not use Docker or Testcontainers.
+9. Run the test suite.
+10. Fix failures and regressions.
+11. Update docs/ROADMAP.md with actual P0 status.
+12. Append important decisions to docs/DECISIONS.md.
+13. Report:
+    - files created/changed
+    - tests executed
+    - acceptance criteria status
+    - known limitations
+    - unresolved questions that are NOT required to complete P0
+14. Create a Git commit only if the P0 Definition of Done is satisfied.
+
+Important constraints:
+- C# / .NET 10 / PostgreSQL only.
+- Local development/tests are native Windows. Docker is production/deployment-only.
+- Do not introduce Testcontainers.
+- Do not introduce Python.
+- Do not build unused future-phase classes/tables.
+- Do not write Supply/Demand, FTB, Gap, Liquidity, Scoring, Backtest, or Execution strategy logic in P0.
+- Do not use future data in any resampling/test logic.
+- Do not query the database once per candle.
+- Keep domain logic independent from EF Core and PostgreSQL.
+- Use UTC internally.
+- Keep the implementation deterministic.
+
+Do not automatically continue to P1. Stop after completing and reporting P0.

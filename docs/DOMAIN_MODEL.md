@@ -1,0 +1,219 @@
+# Domain Model
+
+This file is a starting model, not a license to create every type immediately.
+
+## Value Objects
+
+### Symbol
+Do not rely on arbitrary strings across the domain without normalization.
+May contain:
+- BaseAsset
+- QuoteAsset
+- Venue
+- InstrumentType
+
+### Timeframe
+Prefer a value object over a closed enum if arbitrary intervals may later be needed.
+
+Required initial values:
+- M15
+- H1
+- H4
+
+### Price / Quantity / Money
+Use decimal where exchange/account precision matters.
+Avoid floating-point equality assumptions.
+
+## Candle
+
+Fields:
+- Symbol
+- Timeframe
+- OpenTimeUtc
+- CloseTimeUtc
+- Open
+- High
+- Low
+- Close
+- Volume
+- Provider
+- SourceVersion (optional)
+
+Invariants:
+- High >= Open/Close/Low
+- Low <= Open/Close/High
+- CloseTime > OpenTime
+- timeframe duration consistent where applicable
+- timestamp UTC
+- no NaN concept for decimal
+- invalid values rejected, not silently corrected
+
+## Swing
+
+Fields:
+- Id
+- Symbol
+- Timeframe
+- OccurredAt
+- ConfirmedAt
+- Price
+- Side: High/Low
+- Degree: Micro/Minor/Major
+- State
+- DetectorVersion
+
+Critical:
+OccurredAt != ConfirmedAt may be valid.
+Strategy may only use the swing from ConfirmedAt onward.
+
+## SupplyDemandZone
+
+Fields:
+- ZoneId
+- Symbol
+- Timeframe
+- Type: Supply/Demand
+- Proximal
+- Distal
+- CreatedAt
+- ConfirmedAt
+- BaseStart/End
+- BaseCandleCount
+- DepartureScore
+- ZoneWidthAtr
+- TouchCount
+- AgeBars
+- MaxPenetration
+- IsFresh
+- State
+- InvalidatedAt
+- InvalidationReason
+- DetectorVersion
+
+State:
+Created
+Active
+Approaching
+FirstTouch
+Retested
+Weakened
+Broken
+Invalidated
+Expired
+
+## Gap
+
+Fields:
+- GapId
+- Symbol
+- Timeframe
+- Direction
+- Lower
+- Upper
+- CreatedAt
+- Size
+- SizeAtr
+- FilledPercent
+- State
+- DetectorVersion
+
+## LiquidityLevel
+
+Fields:
+- Id
+- Symbol
+- Timeframe
+- Kind
+- Price/Range
+- CreatedAt
+- State
+- Strength metadata
+- Source swing(s)
+
+Kinds may include:
+- SwingHigh
+- SwingLow
+- EqualHigh
+- EqualLow
+- PreviousDayHigh
+- PreviousDayLow
+- Pool
+
+## Setup
+
+Fields:
+- SetupId
+- Symbol
+- CreatedAt
+- Direction
+- SetupType
+- PrimaryZoneId
+- State
+- ExpiresAt
+- Evidence snapshot
+- FeatureVersion
+- StrategyVersion
+
+State:
+Created
+Watching
+Triggered
+Rejected
+Expired
+Executed
+Completed
+
+## Decision
+
+Fields:
+- SetupId
+- Timestamp
+- DecisionType: Buy/Sell/NoTrade
+- HardFilterResults
+- ScoreComponents
+- ReasonCodes
+- ConfigVersion
+- StrategyVersion
+
+## TradePlan
+
+Fields:
+- SetupId
+- Entry model
+- Entry
+- Invalidation
+- Stop
+- Targets
+- Risk distance
+- Reward distance
+- RR
+- Position sizing inputs
+
+## Order/Position
+
+Do not implement before live/paper phases unless needed for execution simulation.
+
+Order state:
+Created
+Submitted
+Acknowledged
+PartiallyFilled
+Filled
+Cancelled
+Rejected
+
+## Reason Codes
+
+Use machine-readable reason codes.
+Examples:
+- BAD_DATA
+- INSUFFICIENT_HISTORY
+- ZONE_INVALID
+- ZONE_NOT_FRESH
+- FTB_CONFIRMED
+- LIQUIDITY_SWEEP
+- HTF_CONFLICT
+- RR_TOO_LOW
+- APPROACH_TOO_AGGRESSIVE
+- BULLISH_CHOCH
+- BEARISH_CHOCH

@@ -1,0 +1,42 @@
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# IDE
+.vs/
+.idea/
+.vscode/
+
+# Secrets
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.Development.local.json
+secrets.json
+
+# Hermes local/private overrides
+AGENTS.override.md
+.hermes/plans/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs / generated
+logs/
+artifacts/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+
+# Local developer overrides
+appsettings.Local.*
+*.local.json
