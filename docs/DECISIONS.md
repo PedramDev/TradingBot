@@ -166,6 +166,26 @@ Application hosts must provide `ConnectionStrings:TradingBotDb` through appsetti
 
 ---
 
+## ADR-012 — P1 Candle Features and ATR Semantics
+Status: Accepted
+
+Decision:
+Create `TradingBot.Analysis` with a dependency only on `TradingBot.Domain`. Calculate immutable closed-candle anatomy, True Range, Wilder ATR, documented normalization, and prior-window ATR percentile rank in memory. Use first-candle range as True Range, default ATR period 14, arithmetic-mean seed at the period boundary, Wilder recurrence thereafter, and default percentile lookback 100. Represent insufficient history and zero denominators as explicit typed states. Identify formulas as `P1.CANDLE_FEATURES.V1` and expose effective parameters with each series. Do not persist P1 outputs.
+
+Context:
+P1 requires deterministic candle-derived features and volatility foundations. The roadmap assigns persistence only when explicitly needed, while the architecture assigns analytical logic to `TradingBot.Analysis`.
+
+Alternatives considered:
+SMA or EMA ATR; treating the first True Range as unavailable; nullable or numeric-zero unavailable values; including the current ATR in its own percentile reference distribution; persisting every derived point.
+
+Reason:
+The selected rules are explicit, causal, reproducible candle by candle, compatible with standard Wilder semantics, and avoid confusing valid zero values with unavailable calculations. Keeping outputs in memory avoids an unused schema before a research persistence requirement exists.
+
+Consequences:
+ATR is start-of-series dependent and requires warmup. A period change, percentile-window change, or formula change creates a distinct parameter/version context. Calculators reject mixed, duplicate, missing, or out-of-order streams instead of repairing them. Later phases may consume only values available at each source candle close and must preserve the feature version/configuration when research persistence is introduced.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

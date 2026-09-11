@@ -28,15 +28,22 @@ Normalize where useful:
 - UpperWickRange = UpperWick / Range
 - LowerWickRange = LowerWick / Range
 
-## ATR — TO DEFINE EXACTLY IN P1
+## ATR — DEFINED
 
-Decide:
-- Wilder ATR vs SMA/EMA variant
-- default length
-- warm-up rule
-- insufficient-data behavior
+P1 definition version: `P1.CANDLE_FEATURES.V1`.
 
-All must be config/versioned.
+- `TR[0] = High[0] - Low[0]`.
+- For later candles, `TR[i] = max(High[i] - Low[i], abs(High[i] - Close[i-1]), abs(Low[i] - Close[i-1]))`.
+- ATR uses Wilder smoothing with configurable positive period `n`, default `14`.
+- The first ATR is available on candle index `n - 1` and is the arithmetic mean of the first `n` True Ranges.
+- Later values use `ATR[i] = ATR[i-1] + ((TR[i] - ATR[i-1]) / n)`.
+- Earlier values are explicitly `InsufficientHistory`; period `1` is valid.
+- ATR and candle features become observable only at the corresponding closed candle's `CloseTimeUtc`.
+- `RangeAtr` and `BodyAtr` are unavailable with `ZeroDenominator` when an available ATR is zero.
+
+ATR percentile compares the current available ATR with a configurable rolling window of prior available ATR values (default `100`). The current value is excluded from its own reference window. With `L` prior values below the current ATR and `E` equal to it, percentile rank is `(L + 0.5 * E) / window`. It remains `InsufficientHistory` until the prior window is full.
+
+Parameters and formula version are exposed with every calculated series. These defaults are research parameters, not validated trading truths.
 
 ## Swing — UNDEFINED until P2
 

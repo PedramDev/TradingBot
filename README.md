@@ -89,6 +89,13 @@ Run restore, build, and unit tests without PostgreSQL:
 .\scripts\Verify-P0.ps1 -UnitOnly
 ```
 
+Run the complete P1 verification, including all P0 regressions, formatting,
+EF model-drift validation, package vulnerability checks, and Git whitespace checks:
+
+```powershell
+.\scripts\Verify-P1.ps1
+```
+
 Equivalent CI-ready commands are:
 
 ```powershell

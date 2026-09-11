@@ -22,7 +22,7 @@ Deliverables:
 No strategy logic.
 
 ## P1 — Candle Features + ATR
-Status: NOT STARTED
+Status: COMPLETE
 
 - True Range
 - ATR
@@ -33,7 +33,7 @@ Status: NOT STARTED
 - volatility percentile foundation
 
 ## P2 — Swing Structure
-Status: BLOCKED
+Status: NOT STARTED
 
 - swing definitions
 - micro/minor/major hierarchy
