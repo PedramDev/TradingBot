@@ -32,7 +32,8 @@ public sealed class EfHistoricalCandleSource(ResearchDbContext dbContext) : IHis
                 candle.High,
                 candle.Low,
                 candle.Close,
-                candle.Volume))
+                candle.Volume,
+                candle.DatasetVersion))
             .ToListAsync(cancellationToken);
     }
 }

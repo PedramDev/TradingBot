@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Research.Contracts;
+using Research.Domain.Runs;
 using Research.Infrastructure.Persistence;
 using Research.Infrastructure.Persistence.Entities;
 
@@ -13,10 +14,32 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
         Validate(result);
         cancellationToken.ThrowIfCancellationRequested();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await AcquireIdentityLockAsync(result.Run.RunId, result.Run.IdempotencyKey, cancellationToken);
+        var existingRun = await dbContext.BacktestRuns.AsNoTracking().SingleOrDefaultAsync(
+            run => run.RunId == result.Run.RunId || run.IdempotencyKey == result.Run.IdempotencyKey,
+            cancellationToken);
+        if (existingRun is not null)
+        {
+            if (existingRun.RunId == result.Run.RunId &&
+                existingRun.IdempotencyKey == result.Run.IdempotencyKey &&
+                existingRun.ConfigurationHash == result.Run.ConfigurationHash &&
+                existingRun.Status == BacktestRunStatus.Completed)
+            {
+                return;
+            }
 
-        dbContext.BacktestRuns.Add(new BacktestRunEntity
+            throw new InvalidOperationException("Backtest idempotency identity conflicts with an existing run.");
+        }
+        var runEntity = new BacktestRunEntity
         {
             RunId = result.Run.RunId,
+            ExperimentId = result.Run.ExperimentId,
+            StrategyVersionId = result.Run.StrategyVersionId,
+            DatasetDefinitionId = result.Run.DatasetDefinitionId,
+            IdempotencyKey = result.Run.IdempotencyKey,
+            CanonicalConfigurationJson = result.Run.CanonicalConfigurationJson,
+            ConfigurationHash = result.Run.ConfigurationHash,
+            ConfigurationHashAlgorithm = result.Run.ConfigurationHashAlgorithm,
             StrategyCode = result.Run.StrategyCode,
             RulesetVersion = result.Run.RulesetVersion,
             DatasetVersion = result.Run.DatasetVersion,
@@ -27,12 +50,15 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             FromUtc = result.Run.FromUtc,
             ToUtc = result.Run.ToUtc,
             StartedAtUtc = result.Run.StartedAtUtc,
-            CompletedAtUtc = result.Run.CompletedAtUtc,
-            Status = result.Run.Status,
+            CompletedAtUtc = null,
+            Status = BacktestRunStatus.Running,
             RandomSeed = result.Run.RandomSeed,
             LifecycleStatus = result.Run.LifecycleStatus,
-            LiveEligible = result.Run.LiveEligible
-        });
+            LiveEligible = result.Run.LiveEligible,
+            FailureCode = result.Run.FailureCode,
+            FailureDetail = result.Run.FailureDetail
+        };
+        dbContext.BacktestRuns.Add(runEntity);
 
         dbContext.PivotEvents.AddRange(result.Pivots.Select(pivot => new PivotEventEntity
         {
@@ -66,6 +92,50 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             ExitTimeUtc = outcome.ExitTimeUtc
         }));
 
+        dbContext.BacktestTrades.AddRange(result.Trades.Select(trade => new BacktestTradeEntity
+        {
+            TradeId = trade.TradeId,
+            RunId = trade.RunId,
+            Symbol = trade.Symbol,
+            Timeframe = trade.Timeframe,
+            Direction = trade.Direction,
+            EntryTimeUtc = trade.EntryTimeUtc,
+            ExitTimeUtc = trade.ExitTimeUtc,
+            EntryPrice = trade.EntryPrice,
+            ExitPrice = trade.ExitPrice,
+            Quantity = trade.Quantity,
+            GrossPnl = trade.GrossPnl,
+            NetPnl = trade.NetPnl,
+            SpreadCost = trade.SpreadCost,
+            CommissionCost = trade.CommissionCost,
+            SlippageCost = trade.SlippageCost,
+            SwapCost = trade.SwapCost,
+            ResultR = trade.ResultR,
+            MfeR = trade.MfeR,
+            MaeR = trade.MaeR,
+            StopPrice = trade.StopPrice,
+            TargetPrice = trade.TargetPrice,
+            Session = trade.Session,
+            Regime = trade.Regime
+        }));
+
+        dbContext.MetricValues.AddRange(result.MetricValues.Select(metric => new MetricValueEntity
+        {
+            BacktestMetricId = metric.BacktestMetricId,
+            RunId = metric.RunId,
+            MetricVersion = metric.MetricVersion,
+            Name = metric.Name,
+            Value = metric.Value,
+            Unit = metric.Unit,
+            Scope = metric.Scope,
+            Symbol = metric.Symbol,
+            Timeframe = metric.Timeframe,
+            Session = metric.Session,
+            Regime = metric.Regime,
+            CalendarYear = metric.CalendarYear,
+            CalculatedAtUtc = metric.CalculatedAtUtc
+        }));
+
         dbContext.BacktestMetrics.Add(new BacktestMetricEntity
         {
             RunId = result.Run.RunId,
@@ -85,17 +155,108 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
         });
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        runEntity.Status = BacktestRunStatus.Completed;
+        runEntity.CompletedAtUtc = result.Run.CompletedAtUtc;
+        await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task SaveTerminalFailureAsync(BacktestRun run, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (run.Status is not (BacktestRunStatus.Failed or BacktestRunStatus.Cancelled) ||
+            run.CompletedAtUtc is null ||
+            string.IsNullOrWhiteSpace(run.FailureCode) ||
+            run.RunId == Guid.Empty ||
+            run.ExperimentId == Guid.Empty ||
+            run.StrategyVersionId == Guid.Empty ||
+            run.DatasetDefinitionId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(run.IdempotencyKey) ||
+            run.ConfigurationHash.Length != 64)
+        {
+            throw new ArgumentException("Terminal failure metadata is invalid.", nameof(run));
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await AcquireIdentityLockAsync(run.RunId, run.IdempotencyKey, cancellationToken);
+        var existingRun = await dbContext.BacktestRuns.AsNoTracking().SingleOrDefaultAsync(
+            item => item.RunId == run.RunId || item.IdempotencyKey == run.IdempotencyKey,
+            cancellationToken);
+        if (existingRun is not null)
+        {
+            if (existingRun.RunId == run.RunId &&
+                existingRun.IdempotencyKey == run.IdempotencyKey &&
+                existingRun.ConfigurationHash == run.ConfigurationHash &&
+                existingRun.Status == run.Status)
+            {
+                return;
+            }
+
+            throw new InvalidOperationException("Backtest idempotency identity conflicts with an existing run.");
+        }
+
+        dbContext.BacktestRuns.Add(new BacktestRunEntity
+        {
+            RunId = run.RunId,
+            ExperimentId = run.ExperimentId,
+            StrategyVersionId = run.StrategyVersionId,
+            DatasetDefinitionId = run.DatasetDefinitionId,
+            IdempotencyKey = run.IdempotencyKey,
+            CanonicalConfigurationJson = run.CanonicalConfigurationJson,
+            ConfigurationHash = run.ConfigurationHash,
+            ConfigurationHashAlgorithm = run.ConfigurationHashAlgorithm,
+            StrategyCode = run.StrategyCode,
+            RulesetVersion = run.RulesetVersion,
+            DatasetVersion = run.DatasetVersion,
+            FeatureVersion = run.FeatureVersion,
+            ParametersJson = run.ParametersJson,
+            Symbol = run.Symbol,
+            Timeframe = run.Timeframe,
+            FromUtc = run.FromUtc,
+            ToUtc = run.ToUtc,
+            StartedAtUtc = run.StartedAtUtc,
+            CompletedAtUtc = run.CompletedAtUtc,
+            Status = run.Status,
+            RandomSeed = run.RandomSeed,
+            LifecycleStatus = run.LifecycleStatus,
+            LiveEligible = run.LiveEligible,
+            FailureCode = run.FailureCode,
+            FailureDetail = run.FailureDetail
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task AcquireIdentityLockAsync(Guid runId, string idempotencyKey, CancellationToken cancellationToken)
+    {
+        var identities = new[] { $"idempotency:{idempotencyKey}", $"run:{runId:N}" };
+        foreach (var identity in identities.Order(StringComparer.Ordinal))
+        {
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({identity}, 0))",
+                cancellationToken);
+        }
     }
 
     private static void Validate(BacktestResult result)
     {
         var run = result.Run;
         if (run.RunId == Guid.Empty ||
+            run.ExperimentId == Guid.Empty ||
+            run.StrategyVersionId == Guid.Empty ||
+            run.DatasetDefinitionId == Guid.Empty ||
             string.IsNullOrWhiteSpace(run.StrategyCode) ||
             string.IsNullOrWhiteSpace(run.DatasetVersion) ||
             string.IsNullOrWhiteSpace(run.FeatureVersion) ||
             string.IsNullOrWhiteSpace(run.ParametersJson) ||
+            string.IsNullOrWhiteSpace(run.IdempotencyKey) ||
+            string.IsNullOrWhiteSpace(run.CanonicalConfigurationJson) ||
+            run.ConfigurationHash.Length != 64 ||
+            run.ConfigurationHashAlgorithm != "SHA-256" ||
+            run.Status != BacktestRunStatus.Completed ||
+            run.CompletedAtUtc is null ||
+            run.FailureCode is not null ||
+            run.FailureDetail is not null ||
             run.ToUtc <= run.FromUtc ||
             run.StartedAtUtc.Offset != TimeSpan.Zero ||
             run.FromUtc.Offset != TimeSpan.Zero ||
@@ -148,6 +309,30 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             {
                 throw new ArgumentException("Trade outcome metadata is invalid.", nameof(result));
             }
+        }
+
+        if (result.Trades.Select(trade => trade.TradeId).Distinct().Count() != result.Trades.Count ||
+            result.Trades.Any(trade =>
+                trade.RunId != run.RunId ||
+                trade.Symbol != run.Symbol ||
+                trade.Timeframe != run.Timeframe ||
+                trade.EntryTimeUtc.Offset != TimeSpan.Zero ||
+                trade.ExitTimeUtc.Offset != TimeSpan.Zero ||
+                trade.ExitTimeUtc <= trade.EntryTimeUtc ||
+                trade.NetPnl != trade.GrossPnl - trade.TotalCost))
+        {
+            throw new ArgumentException("Backtest trade metadata is inconsistent with its run.", nameof(result));
+        }
+
+        if (result.MetricValues.Select(metric => metric.BacktestMetricId).Distinct().Count() != result.MetricValues.Count ||
+            result.MetricValues.Any(metric =>
+                metric.RunId != run.RunId ||
+                string.IsNullOrWhiteSpace(metric.MetricVersion) ||
+                string.IsNullOrWhiteSpace(metric.Name) ||
+                string.IsNullOrWhiteSpace(metric.Unit) ||
+                metric.CalculatedAtUtc.Offset != TimeSpan.Zero))
+        {
+            throw new ArgumentException("Metric value metadata is inconsistent with its run.", nameof(result));
         }
 
         var expectedMetrics = new Research.Domain.Metrics.PerformanceMetricsCalculator()

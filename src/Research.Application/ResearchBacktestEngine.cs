@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Research.Application.Configuration;
 using Research.Application.Pivots;
 using Research.Contracts;
 using Research.Domain.Metrics;
@@ -26,42 +27,130 @@ public sealed class ResearchBacktestEngine(
 
         var startedAt = clock.UtcNow;
         EnsureUtc(startedAt, nameof(clock));
-        var candles = await candleSource.LoadAsync(
-            new CandleRangeRequest(
+        var parametersJson = SerializeParameters(request.Parameters);
+        var configuration = DeterministicConfigurationHasher.Compute(JsonSerializer.Serialize(
+            new
+            {
+                EngineVersion = "1",
+                request.ExperimentId,
+                request.StrategyVersionId,
+                request.DatasetDefinitionId,
+                StrategyCode = JtPivotDetector.StrategyCode,
+                RulesetVersion = JtPivotDetector.RulesetVersion,
+                request.DatasetVersion,
+                request.FeatureVersion,
                 request.Symbol,
                 request.Timeframe,
                 request.FromUtc,
                 request.ToUtc,
-                request.DatasetVersion),
-            cancellationToken);
+                Parameters = JsonSerializer.Deserialize<JsonElement>(parametersJson),
+                request.RandomSeed
+            },
+            JsonOptions));
 
-        ValidateLoadedCandles(candles, request);
-        cancellationToken.ThrowIfCancellationRequested();
-        var pivots = new JtPivotDetector().Detect(candles, request.Parameters, cancellationToken);
-        var frames = new SequentialBacktestKernel().Replay(candles, pivots, cancellationToken);
-        IReadOnlyList<TradeOutcome> outcomes = [];
-        var metrics = new PerformanceMetricsCalculator().Calculate(outcomes, request.FromUtc, request.ToUtc);
-        var completedAt = clock.UtcNow;
-        EnsureUtc(completedAt, nameof(clock));
-        var run = new BacktestRun(
+        try
+        {
+            var candles = await candleSource.LoadAsync(
+                new CandleRangeRequest(
+                    request.Symbol,
+                    request.Timeframe,
+                    request.FromUtc,
+                    request.ToUtc,
+                    request.DatasetVersion),
+                cancellationToken);
+
+            ValidateLoadedCandles(candles, request);
+            cancellationToken.ThrowIfCancellationRequested();
+            var pivots = new JtPivotDetector().Detect(candles, request.Parameters, cancellationToken);
+            var frames = new SequentialBacktestKernel().Replay(candles, pivots, cancellationToken);
+            IReadOnlyList<TradeOutcome> outcomes = [];
+            var metrics = new PerformanceMetricsCalculator().Calculate(outcomes, request.FromUtc, request.ToUtc);
+            var completedAt = clock.UtcNow;
+            EnsureUtc(completedAt, nameof(clock));
+            var run = CreateRun(
+                request, startedAt, completedAt, BacktestRunStatus.Completed,
+                parametersJson, configuration, null, null);
+            var result = new BacktestResult(run, pivots, frames, outcomes, metrics);
+            await resultStore.SaveAsync(result, cancellationToken);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            var cancelledAt = clock.UtcNow;
+            EnsureUtc(cancelledAt, nameof(clock));
+            var cancelledRun = CreateRun(
+                request, startedAt, cancelledAt, BacktestRunStatus.Cancelled,
+                parametersJson, configuration, "Cancelled", "Research execution was cancelled before completion.");
+            try
+            {
+                await resultStore.SaveTerminalFailureAsync(cancelledRun, CancellationToken.None);
+            }
+            catch
+            {
+                // Preserve the cancellation that caused the terminal persistence attempt.
+            }
+            throw;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            var failedAt = clock.UtcNow;
+            EnsureUtc(failedAt, nameof(clock));
+            var failedRun = CreateRun(
+                request, startedAt, failedAt, BacktestRunStatus.Failed,
+                parametersJson, configuration, FailureCode(exception), "Research execution failed before completion.");
+            try
+            {
+                await resultStore.SaveTerminalFailureAsync(failedRun, CancellationToken.None);
+            }
+            catch
+            {
+                // Preserve the execution exception if terminal persistence also fails.
+            }
+            throw;
+        }
+    }
+
+    private static BacktestRun CreateRun(
+        ResearchBacktestRequest request,
+        DateTimeOffset startedAt,
+        DateTimeOffset completedAt,
+        BacktestRunStatus status,
+        string parametersJson,
+        DeterministicConfiguration configuration,
+        string? failureCode,
+        string? failureDetail) => new(
             request.RunId,
             JtPivotDetector.StrategyCode,
             JtPivotDetector.RulesetVersion,
             request.DatasetVersion,
             request.FeatureVersion,
-            SerializeParameters(request.Parameters),
+            parametersJson,
             request.Symbol,
             request.Timeframe,
             request.FromUtc,
             request.ToUtc,
             startedAt,
             completedAt,
-            BacktestRunStatus.Completed,
-            request.RandomSeed);
-        var result = new BacktestResult(run, pivots, frames, outcomes, metrics);
-        await resultStore.SaveAsync(result, cancellationToken);
-        return result;
-    }
+            status,
+            request.RandomSeed)
+        {
+            ExperimentId = request.ExperimentId,
+            StrategyVersionId = request.StrategyVersionId,
+            DatasetDefinitionId = request.DatasetDefinitionId,
+            IdempotencyKey = request.IdempotencyKey,
+            CanonicalConfigurationJson = configuration.CanonicalJson,
+            ConfigurationHash = configuration.Hash,
+            ConfigurationHashAlgorithm = configuration.HashAlgorithm,
+            FailureCode = failureCode,
+            FailureDetail = failureDetail
+        };
+
+    private static string FailureCode(Exception exception) => exception switch
+    {
+        InvalidDataException => "InvalidData",
+        ArgumentException => "InvalidInput",
+        _ => "ExecutionFailure"
+    };
 
     private static string SerializeParameters(Research.Domain.Pivots.PivotParameters parameters) =>
         JsonSerializer.Serialize(
@@ -80,12 +169,16 @@ public sealed class ResearchBacktestEngine(
 
     private static void ValidateRequest(ResearchBacktestRequest request)
     {
-        if (request.RunId == Guid.Empty)
+        if (request.RunId == Guid.Empty ||
+            request.ExperimentId == Guid.Empty ||
+            request.StrategyVersionId == Guid.Empty ||
+            request.DatasetDefinitionId == Guid.Empty)
         {
-            throw new ArgumentException("Run ID is required.", nameof(request));
+            throw new ArgumentException("Run and foundation identifiers are required.", nameof(request));
         }
 
-        if (string.IsNullOrWhiteSpace(request.Symbol) ||
+        if (string.IsNullOrWhiteSpace(request.IdempotencyKey) ||
+            string.IsNullOrWhiteSpace(request.Symbol) ||
             string.IsNullOrWhiteSpace(request.Timeframe) ||
             string.IsNullOrWhiteSpace(request.DatasetVersion) ||
             string.IsNullOrWhiteSpace(request.FeatureVersion))
@@ -105,15 +198,27 @@ public sealed class ResearchBacktestEngine(
         IReadOnlyList<Research.Domain.MarketData.ResearchCandle> candles,
         ResearchBacktestRequest request)
     {
+        Research.Domain.MarketData.ResearchCandle? previous = null;
         foreach (var candle in candles)
         {
             if (!StringComparer.Ordinal.Equals(candle.Symbol, request.Symbol) ||
                 !StringComparer.Ordinal.Equals(candle.Timeframe, request.Timeframe) ||
+                !StringComparer.Ordinal.Equals(candle.DatasetVersion, request.DatasetVersion) ||
+                candle.OpenTimeUtc.Offset != TimeSpan.Zero ||
+                candle.CloseTimeUtc.Offset != TimeSpan.Zero ||
                 candle.CloseTimeUtc < request.FromUtc ||
                 candle.CloseTimeUtc > request.ToUtc)
             {
                 throw new InvalidDataException("The candle source returned data outside the requested identity or UTC range.");
             }
+
+            if (candle.CloseTimeUtc <= candle.OpenTimeUtc ||
+                (previous is not null && (candle.Sequence <= previous.Sequence || candle.CloseTimeUtc <= previous.CloseTimeUtc)))
+            {
+                throw new InvalidDataException("The candle source returned candles that are not strictly ordered.");
+            }
+
+            previous = candle;
         }
     }
 

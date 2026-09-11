@@ -22,9 +22,7 @@ public sealed class EfBacktestResultStoreTests
         var options = new DbContextOptionsBuilder<ResearchDbContext>().UseNpgsql(connectionString).Options;
         await using var context = new ResearchDbContext(options);
         var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var run = new BacktestRun(
-            Guid.NewGuid(), "JT-PIVOT-001", 1, "dataset-v1", "feature-v1", "{}", "BTCUSDT", "M15",
-            start, start.AddHours(1), start, start.AddSeconds(1), BacktestRunStatus.Completed, null);
+        var run = CreateRun(start);
         var mismatchedPivot = new PivotEvent(
             Guid.NewGuid(), "JT-PIVOT-001", 1, "ETHUSDT", "M15", PivotKind.High, PivotLevel.Minor,
             1, 4, start.AddMinutes(15), start.AddHours(1), 10m, null, null);
@@ -69,6 +67,32 @@ public sealed class EfBacktestResultStoreTests
                 CancellationToken.None));
     }
 
+    [Fact]
+    public async Task SaveAsync_WhenRunIsNotCompleted_RejectsBeforeConnecting()
+    {
+        await using var context = CreateContext();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = CreateRun(start) with { Status = BacktestRunStatus.Failed };
+        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new EfBacktestResultStore(context).SaveAsync(
+                new BacktestResult(run, [], [], [], metrics), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SaveAsync_WhenCompletionTimestampIsMissing_RejectsBeforeConnecting()
+    {
+        await using var context = CreateContext();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = CreateRun(start) with { CompletedAtUtc = null };
+        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new EfBacktestResultStore(context).SaveAsync(
+                new BacktestResult(run, [], [], [], metrics), CancellationToken.None));
+    }
+
     private static ResearchDbContext CreateContext()
     {
         var connectionString = new NpgsqlConnectionStringBuilder
@@ -82,5 +106,14 @@ public sealed class EfBacktestResultStoreTests
 
     private static BacktestRun CreateRun(DateTimeOffset start) => new(
         Guid.NewGuid(), "JT-PIVOT-001", 1, "dataset-v1", "feature-v1", "{}", "BTCUSDT", "M15",
-        start, start.AddHours(1), start, start.AddSeconds(1), BacktestRunStatus.Completed, null);
+        start, start.AddHours(1), start, start.AddSeconds(1), BacktestRunStatus.Completed, null)
+    {
+        ExperimentId = Guid.NewGuid(),
+        StrategyVersionId = Guid.NewGuid(),
+        DatasetDefinitionId = Guid.NewGuid(),
+        IdempotencyKey = Guid.NewGuid().ToString("N"),
+        CanonicalConfigurationJson = "{}",
+        ConfigurationHash = new string('a', 64),
+        ConfigurationHashAlgorithm = "SHA-256"
+    };
 }

@@ -12,7 +12,8 @@ public sealed record ResearchCandle
         decimal high,
         decimal low,
         decimal close,
-        decimal? volume)
+        decimal? volume,
+        string? datasetVersion = null)
     {
         if (string.IsNullOrWhiteSpace(symbol))
         {
@@ -62,6 +63,7 @@ public sealed record ResearchCandle
         Low = low;
         Close = close;
         Volume = volume;
+        DatasetVersion = datasetVersion;
     }
 
     public string Symbol { get; }
@@ -74,6 +76,7 @@ public sealed record ResearchCandle
     public decimal Low { get; }
     public decimal Close { get; }
     public decimal? Volume { get; }
+    public string? DatasetVersion { get; }
 
     private static void EnsureUtc(DateTimeOffset value, string parameterName)
     {

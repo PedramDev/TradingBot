@@ -29,6 +29,15 @@ public sealed class ResearchDbContextModelTests
         Assert.Contains("pivot_events", tableNames);
         Assert.Contains("trade_outcomes", tableNames);
         Assert.Contains("backtest_metrics", tableNames);
+        Assert.Contains("research_sources", tableNames);
+        Assert.Contains("research_claims", tableNames);
+        Assert.Contains("strategy_definitions", tableNames);
+        Assert.Contains("strategy_versions", tableNames);
+        Assert.Contains("dataset_definitions", tableNames);
+        Assert.Contains("experiments", tableNames);
+        Assert.Contains("backtest_trades", tableNames);
+        Assert.Contains("metric_values", tableNames);
+        Assert.Contains("validation_results", tableNames);
 
         Assert.All(
             context.Model.GetEntityTypes(),

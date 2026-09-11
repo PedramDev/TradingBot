@@ -95,13 +95,38 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CanonicalConfigurationJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConfigurationHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ConfigurationHashAlgorithm")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("DatasetDefinitionId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("DatasetVersion")
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<Guid?>("ExperimentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("FailureDetail")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
 
                     b.Property<string>("FeatureVersion")
                         .IsRequired()
@@ -110,6 +135,10 @@ namespace Research.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("FromUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.Property<string>("LifecycleStatus")
                         .IsRequired()
@@ -142,6 +171,9 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<Guid?>("StrategyVersionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Symbol")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -157,6 +189,13 @@ namespace Research.Infrastructure.Persistence.Migrations
 
                     b.HasKey("RunId");
 
+                    b.HasIndex("ConfigurationHash");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("ExperimentId", "StrategyVersionId", "DatasetDefinitionId");
+
                     b.HasIndex("StrategyCode", "RulesetVersion", "StartedAtUtc");
 
                     b.ToTable("backtest_runs", "research", t =>
@@ -167,6 +206,289 @@ namespace Research.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_backtest_runs_research_only", "\"LifecycleStatus\" = 'Research' AND \"LiveEligible\" = FALSE");
                         });
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.BacktestTradeEntity", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TradeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("CommissionCost")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<decimal>("EntryPrice")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<DateTimeOffset>("EntryTimeUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("ExitPrice")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<DateTimeOffset>("ExitTimeUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("GrossPnl")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<decimal>("MaeR")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<decimal>("MfeR")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<decimal>("NetPnl")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<string>("Regime")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<decimal>("ResultR")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<string>("Session")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<decimal>("SlippageCost")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<decimal>("SpreadCost")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<decimal?>("StopPrice")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<decimal>("SwapCost")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<string>("Symbol")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<decimal?>("TargetPrice")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<string>("Timeframe")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("RunId", "TradeId");
+
+                    b.ToTable("backtest_trades", "research", t =>
+                        {
+                            t.HasCheckConstraint("CK_backtest_trades_costs", "\"SpreadCost\" >= 0 AND \"CommissionCost\" >= 0 AND \"SlippageCost\" >= 0 AND \"SwapCost\" >= 0");
+
+                            t.HasCheckConstraint("CK_backtest_trades_positive", "\"EntryPrice\" > 0 AND \"ExitPrice\" > 0 AND \"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_backtest_trades_time", "\"ExitTimeUtc\" > \"EntryTimeUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.DatasetDefinitionEntity", b =>
+                {
+                    b.Property<Guid>("DatasetDefinitionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CandleCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CanonicalManifestJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("FromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HashAlgorithm")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Symbol")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Timeframe")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("ToUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("DatasetDefinitionId");
+
+                    b.HasIndex("ContentHash");
+
+                    b.HasIndex("SourceId");
+
+                    b.HasIndex("Name", "Version")
+                        .IsUnique();
+
+                    b.ToTable("dataset_definitions", "research", t =>
+                        {
+                            t.HasCheckConstraint("CK_dataset_definitions_count", "\"CandleCount\" >= 0");
+
+                            t.HasCheckConstraint("CK_dataset_definitions_range", "\"ToUtc\" > \"FromUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.ExperimentEntity", b =>
+                {
+                    b.Property<Guid>("ExperimentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CanonicalParametersJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DatasetDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Objective")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<Guid>("StrategyVersionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ExperimentId");
+
+                    b.HasIndex("ClaimId");
+
+                    b.HasIndex("DatasetDefinitionId");
+
+                    b.HasIndex("StrategyVersionId");
+
+                    b.ToTable("experiments", "research");
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.MetricValueEntity", b =>
+                {
+                    b.Property<Guid>("BacktestMetricId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CalculatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CalendarYear")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("MetricVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Regime")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Session")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Symbol")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Timeframe")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.HasKey("BacktestMetricId");
+
+                    b.HasIndex("RunId", "MetricVersion", "Name", "Scope", "Symbol", "Timeframe", "Session", "Regime", "CalendarYear")
+                        .IsUnique();
+
+                    b.ToTable("metric_values", "research");
                 });
 
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.PivotEventEntity", b =>
@@ -319,6 +641,147 @@ namespace Research.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.ResearchClaimEntity", b =>
+                {
+                    b.Property<Guid>("ClaimId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Statement")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("ClaimId");
+
+                    b.HasIndex("SourceId");
+
+                    b.ToTable("research_claims", "research");
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.ResearchSourceEntity", b =>
+                {
+                    b.Property<Guid>("SourceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("HashAlgorithm")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<DateTimeOffset>("RetrievedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Revision")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("SourceId");
+
+                    b.HasIndex("Reference", "Revision", "ContentHash")
+                        .IsUnique();
+
+                    b.ToTable("research_sources", "research");
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.StrategyDefinitionEntity", b =>
+                {
+                    b.Property<Guid>("StrategyDefinitionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("StrategyCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("StrategyDefinitionId");
+
+                    b.HasIndex("StrategyCode")
+                        .IsUnique();
+
+                    b.ToTable("strategy_definitions", "research");
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.StrategyVersionEntity", b =>
+                {
+                    b.Property<Guid>("StrategyVersionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CanonicalDefinitionJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DefinitionHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("StrategyDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("StrategyVersionId");
+
+                    b.HasIndex("DefinitionHash")
+                        .IsUnique();
+
+                    b.HasIndex("StrategyDefinitionId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("strategy_versions", "research", t =>
+                        {
+                            t.HasCheckConstraint("CK_strategy_versions_version", "\"Version\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.TradeOutcomeEntity", b =>
                 {
                     b.Property<Guid>("TradeId")
@@ -358,12 +821,130 @@ namespace Research.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.ValidationResultEntity", b =>
+                {
+                    b.Property<Guid>("ValidationResultId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConfigurationHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("MetricsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("TrainingFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("TrainingToUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ValidationFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ValidationToUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ValidationResultId");
+
+                    b.HasIndex("RunId");
+
+                    b.HasIndex("ExperimentId", "RunId", "Method", "ConfigurationHash")
+                        .IsUnique();
+
+                    b.ToTable("validation_results", "research", t =>
+                        {
+                            t.HasCheckConstraint("CK_validation_results_training", "\"TrainingToUtc\" > \"TrainingFromUtc\"");
+
+                            t.HasCheckConstraint("CK_validation_results_validation", "\"ValidationToUtc\" > \"ValidationFromUtc\" AND \"ValidationFromUtc\" >= \"TrainingToUtc\"");
+                        });
+                });
+
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.BacktestMetricEntity", b =>
                 {
                     b.HasOne("Research.Infrastructure.Persistence.Entities.BacktestRunEntity", null)
                         .WithOne()
                         .HasForeignKey("Research.Infrastructure.Persistence.Entities.BacktestMetricEntity", "RunId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.BacktestRunEntity", b =>
+                {
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.ExperimentEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentId", "StrategyVersionId", "DatasetDefinitionId")
+                        .HasPrincipalKey("ExperimentId", "StrategyVersionId", "DatasetDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.BacktestTradeEntity", b =>
+                {
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.BacktestRunEntity", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.DatasetDefinitionEntity", b =>
+                {
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.ResearchSourceEntity", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.ExperimentEntity", b =>
+                {
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.ResearchClaimEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ClaimId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.DatasetDefinitionEntity", null)
+                        .WithMany()
+                        .HasForeignKey("DatasetDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.StrategyVersionEntity", null)
+                        .WithMany()
+                        .HasForeignKey("StrategyVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.MetricValueEntity", b =>
+                {
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.BacktestRunEntity", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -376,12 +957,45 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.ResearchClaimEntity", b =>
+                {
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.ResearchSourceEntity", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.StrategyVersionEntity", b =>
+                {
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.StrategyDefinitionEntity", null)
+                        .WithMany()
+                        .HasForeignKey("StrategyDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.TradeOutcomeEntity", b =>
                 {
                     b.HasOne("Research.Infrastructure.Persistence.Entities.BacktestRunEntity", null)
                         .WithMany()
                         .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.ValidationResultEntity", b =>
+                {
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.ExperimentEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.BacktestRunEntity", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618

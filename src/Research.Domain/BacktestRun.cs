@@ -5,7 +5,8 @@ public enum BacktestRunStatus
     Pending,
     Running,
     Completed,
-    Failed
+    Failed,
+    Cancelled
 }
 
 public sealed record BacktestRun(
@@ -26,4 +27,13 @@ public sealed record BacktestRun(
 {
     public string LifecycleStatus => "Research";
     public bool LiveEligible => false;
+    public Guid ExperimentId { get; init; }
+    public Guid StrategyVersionId { get; init; }
+    public Guid DatasetDefinitionId { get; init; }
+    public string IdempotencyKey { get; init; } = string.Empty;
+    public string CanonicalConfigurationJson { get; init; } = string.Empty;
+    public string ConfigurationHash { get; init; } = string.Empty;
+    public string ConfigurationHashAlgorithm { get; init; } = string.Empty;
+    public string? FailureCode { get; init; }
+    public string? FailureDetail { get; init; }
 }

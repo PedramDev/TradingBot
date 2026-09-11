@@ -4,6 +4,10 @@ namespace Research.Contracts;
 
 public sealed record ResearchBacktestRequest(
     Guid RunId,
+    string IdempotencyKey,
+    Guid ExperimentId,
+    Guid StrategyVersionId,
+    Guid DatasetDefinitionId,
     string Symbol,
     string Timeframe,
     DateTimeOffset FromUtc,
