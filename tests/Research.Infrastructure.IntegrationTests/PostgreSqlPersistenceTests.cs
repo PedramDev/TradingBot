@@ -28,12 +28,15 @@ public sealed class PostgreSqlPersistenceTests
     public async Task MigrateLoadAndPersist_UsesIsolatedNativePostgresDatabase()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();
-        var options = new DbContextOptionsBuilder<ResearchDbContext>().UseNpgsql(database.ConnectionString).Options;
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(),
+            database.ConnectionString).Options;
         var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
         await using (var context = new ResearchDbContext(options))
         {
             await context.Database.MigrateAsync();
+            await AssertResearchSchemaAsync(context);
             context.Candles.AddRange(
                 CandleEntity(2, start.AddMinutes(30)),
                 CandleEntity(1, start.AddMinutes(15)));
@@ -89,6 +92,44 @@ public sealed class PostgreSqlPersistenceTests
             Assert.Equal(2, await context.PivotEvents.CountAsync(item => item.PivotId == pivotId, CancellationToken.None));
             Assert.Equal(2, await context.BacktestMetrics.CountAsync(CancellationToken.None));
         }
+    }
+
+    private static async Task AssertResearchSchemaAsync(ResearchDbContext context)
+    {
+        var expectedTables = new[]
+        {
+            "__EFMigrationsHistory",
+            "backtest_metrics",
+            "backtest_runs",
+            "candles",
+            "pivot_events",
+            "trade_outcomes"
+        };
+        const string sql = """
+            SELECT table_schema, table_name
+            FROM information_schema.tables
+            WHERE table_name = ANY (@table_names)
+              AND table_schema IN ('public', 'research')
+            ORDER BY table_schema, table_name;
+            """;
+
+        await using var command = context.Database.GetDbConnection().CreateCommand();
+        command.CommandText = sql;
+        command.Parameters.Add(new NpgsqlParameter<string[]>("table_names", expectedTables));
+        if (command.Connection!.State != System.Data.ConnectionState.Open)
+        {
+            await command.Connection.OpenAsync();
+        }
+
+        var actual = new List<(string Schema, string Table)>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            actual.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        Assert.Equal(expectedTables, actual.Select(item => item.Table));
+        Assert.All(actual, item => Assert.Equal("research", item.Schema));
     }
 
     private static ResearchCandleEntity CandleEntity(long sequence, DateTimeOffset closeTime) => new()

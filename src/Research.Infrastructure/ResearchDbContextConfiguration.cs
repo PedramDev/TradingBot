@@ -30,7 +30,8 @@ public static class ResearchDbContextConfiguration
 
         if (!string.Equals(connection.Database, "trading_bot", StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("TradingBotDb must target the trading_bot database.");
+            throw new InvalidOperationException(
+                $"TradingBotDb must target the trading_bot database, but targets '{connection.Database}'.");
         }
 
         if (!string.IsNullOrWhiteSpace(connection.SearchPath))
