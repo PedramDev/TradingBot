@@ -106,6 +106,11 @@ Broken
 Invalidated
 Expired
 
+P3 represents zone lifecycle as immutable events and implements only Active and
+Invalidated. Touch/freshness-related states remain reserved for P4. Raw zone
+candidates are never destructively merged; overlap components and nesting are
+separate analytical relationships. P3 outputs are not persisted.
+
 ## Gap
 
 Fields:

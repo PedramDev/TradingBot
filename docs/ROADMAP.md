@@ -45,7 +45,7 @@ Status: COMPLETE
 - false-break foundation
 
 ## P3 — Supply / Demand
-Status: NOT STARTED
+Status: COMPLETE
 
 - precise zone definitions
 - RBR/DBR/DBD/RBD candidates
@@ -58,7 +58,7 @@ Status: NOT STARTED
 - nested zones
 
 ## P4 — FTB / Freshness
-Status: BLOCKED
+Status: NOT STARTED
 
 - touch semantics
 - first valid return

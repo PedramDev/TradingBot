@@ -68,27 +68,26 @@ P2 definition version: `P2.SWING_STRUCTURE.V1`.
 - In Bull structure, bullish break is BOS and bearish break is CHoCH; Bear structure is the inverse; Indeterminate produces an unclassified break.
 - Each swing level emits at most one close break. Breaks and wick candidates become available at the trigger candle close.
 
-## Supply / Demand — UNDEFINED until P3
+## Supply / Demand — DEFINED
 
-Candidate visual families:
-- Rally-Base-Rally
-- Drop-Base-Rally
-- Drop-Base-Drop
-- Rally-Base-Drop
+P3 definition version: `P3.SUPPLY_DEMAND.V1`.
 
-Need definitions for:
-- base candle
-- number of base candles
-- proximal/distal
-- departure
-- minimum displacement
-- width
-- invalidation
-- merge
-- overlap
-- nested zones
+- A base is a maximal run of 1-3 closed candles (configurable maximum) where ATR is positive/available, `Range/ATR <= 1`, Range is positive, and `Body/Range <= 0.5` by default.
+- Runs longer than the maximum are rejected whole. Zero-range/zero-ATR/unavailable-ATR candles are not bases.
+- Base classification has precedence: a candle satisfying both inclusive base and leg thresholds belongs to the maximal base run and cannot simultaneously be a leg.
+- Arrival and departure are exactly the adjacent candles around the run. Each must be non-doji with `Body/ATR >= 0.5` by default.
+- Bullish departure must close strictly above the full base High; bearish departure strictly below the full base Low.
+- Arrival/departure direction defines RBR, DBR, DBD, or RBD.
+- Demand: Distal is minimum base Low; Proximal is maximum base body top.
+- Supply: Proximal is minimum base body bottom; Distal is maximum base High.
+- Creation occurrence is final base close; confirmation and availability are departure close.
+- Departure Body/ATR, Range/ATR, and close-distance/ATR remain separate raw metrics; no aggregate quality score is asserted.
+- Demand invalidates on the first later strict close below Distal; Supply on strict close above Distal. Equality and wick-only penetration do not invalidate.
+- Same-type Active intervals overlap/touch inclusively. A newly active zone emits a non-destructive transitive merge snapshot; raw zones remain unchanged.
+- Proper same-type containment emits a nested relationship; equal intervals are not nesting.
+- Touch count, freshness, FTB, weakening, and expiry remain P4 concerns.
 
-These are hypotheses, not facts.
+Defaults are configurable research hypotheses, not validated market facts.
 
 ## FTB — PARTIALLY DEFINED
 

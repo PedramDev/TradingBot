@@ -206,6 +206,26 @@ Defaults are hypotheses for later backtesting, not universal market truths. Abso
 
 ---
 
+## ADR-014 — P3 Supply/Demand Candidate and Lifecycle Semantics
+Status: Accepted
+
+Decision:
+Detect RBR/DBR/DBD/RBD from one adjacent directional arrival, a maximal 1-3 candle normalized base, and one adjacent directional departure that closes strictly beyond the base envelope. Use configurable defaults Range/ATR <= 1 and Body/Range <= 0.5 for bases and Body/ATR >= 0.5 for legs. Define demand Distal/Proximal as minimum Low/maximum body top and supply Proximal/Distal as minimum body bottom/maximum High. Confirm only at departure close. Preserve separate departure metrics rather than a composite score. Invalidate only on a later strict close beyond Distal. Preserve raw zones while emitting same-type active overlap-component snapshots and proper-containment relationships. Do not persist P3 outputs.
+
+Context:
+Supply/Demand pattern, base, bounds, departure, invalidation, merge, and nesting semantics were intentionally undefined before P3. The project owner approved this complete deterministic baseline.
+
+Alternatives considered:
+Multi-candle legs, wick-confirmed departure/invalidation, partial windows inside overlong bases, destructive zone replacement, weighted departure scores, ATR-relative zone merging, and P3 persistence.
+
+Reason:
+Closed-candle normalized predicates are causal and reproducible. Maximal runs avoid duplicate sliding candidates. Non-destructive merge metadata preserves auditable raw evidence. Separate departure metrics avoid treating correlated features as independent evidence before P13 research.
+
+Consequences:
+Defaults are hypotheses requiring later backtesting. P3 intentionally emits no touch/freshness semantics. Zone occurrence precedes confirmation, and consumers may use a zone only at `ConfirmedAtUtc`. Later persistence must retain P1/P3 versions, effective options, provenance, and event timestamps.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

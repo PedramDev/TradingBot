@@ -102,6 +102,12 @@ Run the complete P2 verification, including all prior-phase regressions:
 .\scripts\Verify-P2.ps1
 ```
 
+Run the complete P3 verification, including all prior-phase regressions:
+
+```powershell
+.\scripts\Verify-P3.ps1
+```
+
 Equivalent CI-ready commands are:
 
 ```powershell
