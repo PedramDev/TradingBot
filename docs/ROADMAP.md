@@ -33,7 +33,7 @@ Status: COMPLETE
 - volatility percentile foundation
 
 ## P2 — Swing Structure
-Status: NOT STARTED
+Status: COMPLETE
 
 - swing definitions
 - micro/minor/major hierarchy
@@ -45,7 +45,7 @@ Status: NOT STARTED
 - false-break foundation
 
 ## P3 — Supply / Demand
-Status: BLOCKED
+Status: NOT STARTED
 
 - precise zone definitions
 - RBR/DBR/DBD/RBD candidates

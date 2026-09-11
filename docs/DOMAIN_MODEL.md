@@ -66,6 +66,11 @@ Critical:
 OccurredAt != ConfirmedAt may be valid.
 Strategy may only use the swing from ConfirmedAt onward.
 
+P2 uses strict configurable left/right fractal windows. `OccurredAt` is the pivot
+candle close and `ConfirmedAt` is the final right-window candle close. Swing
+classification and structure events are immutable analytical outputs; P2 does
+not persist them.
+
 ## SupplyDemandZone
 
 Fields:

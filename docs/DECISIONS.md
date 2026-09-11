@@ -186,6 +186,26 @@ ATR is start-of-series dependent and requires warmup. A period change, percentil
 
 ---
 
+## ADR-013 — P2 Confirmed Swing and Structure Semantics
+Status: Accepted
+
+Decision:
+Detect strict local fractal swings with configurable default windows Micro 2/2, Minor 5/5, and Major 10/10. Equal neighbor extremes invalidate pivots; outside candles may emit both sides. Record occurrence at pivot candle close and availability at final right-window candle close. Classify confirmed same-side swings with configurable absolute equality tolerance. Derive Bull only from HH+HL and Bear only from LH+LL. On a configurable structure degree (default Minor), require a strict close beyond a swing plus absolute break tolerance for a consumed break; retain wick-only penetrations as non-consuming false-break candidates. Classify direction-consistent breaks as BOS, opposing breaks as CHoCH, and breaks in indeterminate structure as unclassified. Do not persist P2 outputs.
+
+Context:
+The repository deliberately left swing, degree, equality, BOS, CHoCH, wick/close, and confirmation semantics undefined until P2. The project owner explicitly approved this deterministic baseline.
+
+Alternatives considered:
+Plateau pivots, asymmetric or mandatory caller-only windows, ATR-relative equality, wick-confirmed breaks, mandatory follow-through, break-driven immediate trend mutation, and persistence in P2.
+
+Reason:
+Strict windows and delayed confirmation are reproducible and prevent future pivot leakage. Close confirmation separates wick probes from accepted breaks. Explicit indeterminate state avoids inventing trend when swing evidence conflicts.
+
+Consequences:
+Defaults are hypotheses for later backtesting, not universal market truths. Absolute tolerances must be configured with instrument price/tick scale in mind. Confirmed pivots lag occurrence by the configured right window. Later phases may consume swings only from `ConfirmedAtUtc` onward and must retain `P2.SWING_STRUCTURE.V1` plus configuration.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

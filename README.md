@@ -96,6 +96,12 @@ EF model-drift validation, package vulnerability checks, and Git whitespace chec
 .\scripts\Verify-P1.ps1
 ```
 
+Run the complete P2 verification, including all prior-phase regressions:
+
+```powershell
+.\scripts\Verify-P2.ps1
+```
+
 Equivalent CI-ready commands are:
 
 ```powershell

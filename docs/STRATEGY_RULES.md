@@ -45,25 +45,28 @@ ATR percentile compares the current available ATR with a configurable rolling wi
 
 Parameters and formula version are exposed with every calculated series. These defaults are research parameters, not validated trading truths.
 
-## Swing — UNDEFINED until P2
+## Swing — DEFINED
 
-Need exact rules for:
-- local pivot structure
-- left/right confirmation bars
-- micro/minor/major degree
-- occurred time vs confirmed time
-- equal-high tolerance
+P2 definition version: `P2.SWING_STRUCTURE.V1`.
 
-Do not code discretionary chart-reading language.
+- A strict swing high is greater than every high in its configured left/right window; a strict swing low is less than every low.
+- Equal neighboring extremes invalidate that pivot side.
+- Default windows are Micro `2/2`, Minor `5/5`, and Major `10/10`; all are configurable positive counts.
+- An outside candle may independently be both a high and low swing.
+- `OccurredAtUtc` is the pivot candle close; `ConfirmedAtUtc` and availability are the final right-window candle close.
+- Same-side confirmed swings classify as HH/LH/EH or HL/LL/EL using configurable non-negative absolute equality tolerance, default zero.
+- Structure is Bull only for latest HH+HL, Bear only for latest LH+LL, and Indeterminate otherwise.
 
-## BOS / CHoCH — UNDEFINED until P2
+## BOS / CHoCH — DEFINED
 
-Need exact rules for:
-- required swing degree
-- wick vs close break
-- penetration tolerance
-- follow-through
-- confirmation timestamp
+- The structure degree is configurable and defaults to Minor.
+- A bullish break requires `Close > swingHigh + tolerance`; bearish requires `Close < swingLow - tolerance`.
+- Break tolerance is a configurable non-negative absolute price distance, default zero.
+- Exact boundary equality is not a break.
+- Wick penetration without a close beyond the boundary is a false-break candidate and does not consume the level.
+- No extra follow-through bar is required.
+- In Bull structure, bullish break is BOS and bearish break is CHoCH; Bear structure is the inverse; Indeterminate produces an unclassified break.
+- Each swing level emits at most one close break. Breaks and wick candidates become available at the trigger candle close.
 
 ## Supply / Demand — UNDEFINED until P3
 

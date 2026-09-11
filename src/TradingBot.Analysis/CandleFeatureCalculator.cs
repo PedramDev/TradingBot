@@ -16,7 +16,7 @@ public static class CandleFeatureCalculator
             return new CandleFeatureSeries(options, Array.AsReadOnly(Array.Empty<CandleFeaturePoint>()));
         }
 
-        ValidateSeries(candles);
+        CandleSeriesValidator.Validate(candles, nameof(candles));
 
         var points = new List<CandleFeaturePoint>(candles.Count);
         var priorAtrWindow = new Queue<decimal>(options.AtrPercentileLookback);
@@ -138,32 +138,4 @@ public static class CandleFeatureCalculator
         return FeatureValue.FromValue((less + (0.5m * equal)) / lookback);
     }
 
-    private static void ValidateSeries(IReadOnlyList<Candle> candles)
-    {
-        var first = candles[0] ??
-            throw new ArgumentException("A candle series cannot contain null values.", nameof(candles));
-
-        for (var index = 1; index < candles.Count; index++)
-        {
-            var previous = candles[index - 1];
-            var current = candles[index] ??
-                throw new ArgumentException("A candle series cannot contain null values.", nameof(candles));
-
-            if (current.Instrument != first.Instrument ||
-                current.Timeframe != first.Timeframe ||
-                current.Provider != first.Provider)
-            {
-                throw new ArgumentException(
-                    "Feature calculation requires one instrument, timeframe, and provider stream.",
-                    nameof(candles));
-            }
-
-            if (current.OpenTimeUtc != previous.CloseTimeUtc)
-            {
-                throw new ArgumentException(
-                    "Feature calculation requires strictly ordered, contiguous candles.",
-                    nameof(candles));
-            }
-        }
-    }
 }
