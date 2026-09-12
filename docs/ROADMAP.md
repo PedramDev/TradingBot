@@ -107,7 +107,7 @@ Status: COMPLETE
 - exhaustion candidates
 
 ## P9 — Shadow / Rejection / Acceptance
-Status: BLOCKED
+Status: COMPLETE
 
 - wick context
 - zone penetration

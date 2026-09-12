@@ -202,6 +202,19 @@ not evolve. Failed snapshots may carry a strict midpoint-cross
 ExhaustionCandidate annotation. The containing result retains P1, P2, P5, and P8
 versions plus all effective options. P8 outputs are analytical and not persisted.
 
+## ZoneReaction
+
+P9 creates an immutable ZoneInteraction only from a P4 FirstTouch or Retested
+event. It retains the raw P3 zone, P4 touch ordinal/FTB/contact/penetration
+provenance, source candle, and a stable sequential interaction ID.
+
+ZoneReactionSnapshot states are Pending, Rejected, Accepted, Inconclusive, and
+Invalidated. It retains directional wick/range and close-location metrics, the
+current inside-close streak, and terminal time. Created and terminal events are
+closed-candle available and deterministically ordered. The result retains
+P1/P3/P4/P9 versions and effective options. P9 outputs are analytical and are
+not persisted.
+
 ## Setup
 
 Fields:

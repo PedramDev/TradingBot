@@ -326,6 +326,26 @@ Defaults are research hypotheses requiring later sensitivity and ablation tests.
 
 ---
 
+## ADR-020 — P9 P4-Bounded Zone Reaction Episodes
+Status: Accepted
+
+Decision:
+Restrict P9 to P4 FirstTouch/Retested episodes on raw P3 Supply/Demand zones. Define Rejection only on the initiating touch candle from strict favorable close-back plus configurable directional wick/range, close-location, and typed penetration thresholds. Otherwise classify Acceptance from a configurable consecutive inclusive inside-zone close streak beginning at touch. Give P4 invalidation precedence, end an unresolved prior episode as Inconclusive at the next P4 touch, and leave end-of-input evidence Pending. Do not persist P9 outputs.
+
+Context:
+P9 previously left interaction source, wick direction, close-back boundaries, penetration requirements, time-at-price, and episode termination undefined. The owner selected P3/P4 Supply/Demand zones only rather than a generic or liquidity/gap-area analyzer.
+
+Alternatives considered:
+Generic bounded areas, P6 liquidity reactions, wick size without context, body-ratio duplication, next-bar reversal as rejection, future-window extrema, non-consecutive acceptance closes, treating GapThrough as touch, and merging consecutive P4 interactions.
+
+Reason:
+P4 already defines causal armed return episodes and invalidation precedence. Reusing that provenance avoids duplicate touch semantics. Same-close rejection and consecutive closed-candle acceptance provide explicit, auditable availability without future leakage, while Pending/Inconclusive preserve ambiguous evidence rather than forcing a signal.
+
+Consequences:
+P9 does not generalize rejection to every price level and does not claim profitability. Defaults require later sensitivity/ablation research. A next touch belongs only to the new interaction and cannot advance the prior acceptance streak. P9 is single-timeframe, analytical-only, and has no schema change.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

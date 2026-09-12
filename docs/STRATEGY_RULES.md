@@ -160,25 +160,28 @@ P8 definition version: `P8.SPIKE_DISPLACEMENT.V1`.
   events. It does not infer P9 rejection/acceptance, setups, scores, MTF context,
   persistence, backtests, or execution intent.
 
-## Shadow / Rejection — UNDEFINED until P9
+## Shadow / Rejection / Acceptance — DEFINED
 
-Wick size alone is not a signal.
+P9 definition version: `P9.ZONE_REACTION.V1`.
 
-Context may include:
-- wick/range
-- wick/body
-- zone penetration
-- close back outside/inside zone
-- time spent in zone
-- next-bar/follow-through if it is only used after available
-
-## Acceptance — UNDEFINED until P9
-
-Candidate concepts:
-- multiple closes inside zone
-- time at price
-- reduced rejection
-- persistent penetration
+- P9 analyzes only P4 FirstTouch/Retested episodes for raw P3 Supply/Demand
+  zones. Activated and GapThrough events do not create interactions.
+- Demand directional shadow is LowerWick/Range and close location is
+  `(Close-Low)/Range`; Supply uses UpperWick/Range and `(High-Close)/Range`.
+- Rejection occurs only on the initiating touch close when price closes strictly
+  back beyond the favorable proximal boundary and configurable inclusive shadow,
+  close-location, and available P4 penetration thresholds qualify.
+- Defaults are 0.50 shadow/range, 0.75 close location, and zero minimum
+  penetration. Zero-range or zero-width typed metrics cannot reject. Wick size
+  alone is never rejection; favorable-boundary equality is not close-back.
+- Otherwise Acceptance requires configurable consecutive closes inside the
+  closed zone interval, default 2, beginning with the touch candle. Inclusive
+  boundary closes count and any outside close resets the streak.
+- P4 invalidation has precedence. A next P4 touch makes a still-pending prior
+  episode Inconclusive before that candle initializes the new episode. End-of-
+  input leaves incomplete evidence Pending without backdating.
+- P9 emits no liquidity/gap-area reactions, approach quality, setup, score, MTF,
+  persistence, backtest, or execution decision.
 
 ## Liquidity / Sweep / Break — DEFINED
 
