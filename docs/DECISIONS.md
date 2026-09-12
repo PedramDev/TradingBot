@@ -346,6 +346,26 @@ P9 does not generalize rejection to every price level and does not claim profita
 
 ---
 
+## ADR-021 — P10 Fixed Pre-Touch Window with Separate Raw Metrics
+Status: Accepted
+
+Decision:
+For every P4 zone touch, analyze exactly a configurable number of immediately preceding closed candles, excluding the touch candle and requiring every window candle to be strictly after P3 confirmation. Use final pre-touch P1 ATR as reference. Emit signed net movement/ATR, average speed/ATR-per-bar, directional-body fraction, average Range/ATR, last/first range ratio, strict adjacent contraction fraction, and signed distance-to-proximal/ATR. Preserve typed unavailable values and emit no composite score or quality class.
+
+Context:
+P10 previously left approach start, direction, speed, compression, candle-size change, momentum, and return quality undefined. The owner selected a fixed pre-touch window rather than re-arm/departure-derived or generic multi-area approaches.
+
+Alternatives considered:
+Dynamic windows from departure or re-arm, including the touch candle, generic gap/liquidity approaches, absolute unnormalized movement, clamping adverse movement to zero, equality as contraction, mandatory thresholds, and an aggregate heuristic quality score.
+
+Reason:
+A fixed window is deterministic across first touches and retests, while strict post-confirmation eligibility avoids measuring the departure as return quality. Separate normalized and shape/path metrics preserve research observability without asserting independent evidence or inventing an unvalidated score.
+
+Consequences:
+Immediate returns may be InsufficientHistory. Net movement and average speed are algebraically correlated and must not be treated as independent score evidence. Defaults and any future thresholds require sensitivity and ablation testing. P10 is single-timeframe, analytical-only, and has no schema change.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

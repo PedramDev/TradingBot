@@ -215,6 +215,18 @@ closed-candle available and deterministically ordered. The result retains
 P1/P3/P4/P9 versions and effective options. P9 outputs are analytical and are
 not persisted.
 
+## ApproachQualityObservation
+
+P10 creates one immutable observation per P4 FirstTouch/Retested event. It
+retains the raw P3/P4 provenance, exact read-only pre-touch window, window-data
+availability, touch availability, signed ATR-normalized movement/speed/distance,
+directional-body fraction, average Range/ATR, range-change ratio, and strict
+contraction fraction.
+
+The containing result retains P1/P3/P4/P10 versions and effective P3/P10
+options. Unavailable and zero-denominator metrics remain typed. No combined score
+or class is part of the model, and P10 outputs are not persisted.
+
 ## Setup
 
 Fields:

@@ -199,18 +199,25 @@ P6 definition version: `P6.LIQUIDITY_SWEEP.V1`.
 - Swept and Broken are terminal. No future continuation/follow-through is required or used.
 - Swing levels, pools, and previous-day levels remain independent analytical evidence. P6 does not persist, score, or create setups.
 
-## Approach Quality — UNDEFINED until P10
+## Approach Quality — DEFINED METRICS
 
-Candidate features:
-- speed toward zone
-- ATR-normalized directional movement
-- candle count
-- compression
-- range contraction
-- momentum
-- gap toward zone
+P10 definition version: `P10.APPROACH_QUALITY.V1`.
 
-Departure and return/approach must be scored independently.
+- Every P4 FirstTouch/Retested event receives exactly the configured number of
+  immediately preceding candles, default 3; the touch candle is excluded.
+- Every window candle must be strictly after P3 confirmation/departure. Otherwise
+  the observation remains present with typed InsufficientHistory metrics.
+- Direction toward Demand is down and toward Supply is up. Reference ATR is P1
+  ATR at the final pre-touch close.
+- P10 emits signed NetMovement/ATR, AverageSpeed/ATR-per-bar, directional-body
+  fraction, average Range/ATR, last/first range ratio, strict adjacent range-
+  contraction fraction, and signed pre-touch distance-to-proximal/ATR.
+- Zero reference ATR and zero first range retain ZeroDenominator. A one-candle
+  window has InsufficientHistory contraction. Equality is not contraction.
+- Metrics are raw and separate. Net movement and average speed are correlated and
+  must not be double-counted as independent evidence without validation.
+- P10 emits no composite approach score, quality label, gate, setup, MTF context,
+  persistence, backtest, or execution decision.
 
 ## Market Regime — P7 baseline
 

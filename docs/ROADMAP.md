@@ -116,7 +116,7 @@ Status: COMPLETE
 - rejection vs acceptance
 
 ## P10 — Approach Quality
-Status: BLOCKED
+Status: COMPLETE
 
 - approach speed
 - compression
