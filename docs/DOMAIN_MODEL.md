@@ -188,6 +188,20 @@ Volatility states are InsufficientHistory, Low, Normal, and High and use P1's
 prior-only ATR percentile with separate enter/exit thresholds. The dimensions
 remain independent; P7 outputs are analytical and are not persisted.
 
+## SpikeDisplacement
+
+P8 represents a Spike as an immutable source candle, Bullish/Bearish direction,
+same-close Range/ATR and Body/ATR, Body/Range, directional close location, and
+availability timestamp. A qualifying DisplacementCandidate additionally retains
+a stable sequential ID, directional Speed/ATR, frozen source ATR/body midpoint,
+and independent same-direction P2 BOS/CHoCH and P5 gap metadata.
+
+Displacement snapshots are Pending, Confirmed, or Failed. Created, Confirmed,
+and Failed events use their triggering closed-candle time; terminal snapshots do
+not evolve. Failed snapshots may carry a strict midpoint-cross
+ExhaustionCandidate annotation. The containing result retains P1, P2, P5, and P8
+versions plus all effective options. P8 outputs are analytical and not persisted.
+
 ## Setup
 
 Fields:

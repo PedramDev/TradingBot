@@ -306,6 +306,26 @@ Range is intentionally narrow and does not mean every non-trending market. Defau
 
 ---
 
+## ADR-019 — P8 Separate Spike Magnitude from Causal Displacement Effectiveness
+Status: Accepted
+
+Decision:
+Define Spike from inclusive same-close P1 Range/ATR, Body/ATR, Body/Range, and directional close-location thresholds. Promote a Spike to a Displacement candidate only with qualifying close-to-close Speed/ATR and a strict close breakout of the prior configured range. Treat same-direction P2 BOS/CHoCH and P5 gap creation as metadata rather than gates. Freeze source ATR and body midpoint; confirm on the first qualifying directional close inside a finite horizon, otherwise fail only when the complete horizon closes and annotate strict opposite midpoint crossing as an exhaustion candidate. Do not persist P8 outputs.
+
+Context:
+P8 previously left Spike versus Displacement, speed reference, breakout equality, follow-through, exhaustion, and structural/gap coupling undefined. The phase baseline makes these concepts deterministic without asserting that correlated evidence is independently predictive.
+
+Alternatives considered:
+Treat every large candle as displacement, use future-window maxima, require BOS/CHoCH or FVG as hard gates, use absolute price movement, accept breakout equality, confirm only at horizon end, backdate failures, infer rejection/exhaustion signals, and persist unvalidated outputs.
+
+Reason:
+Separating candle magnitude from directional effectiveness preserves auditable raw evidence. Current ATR normalization is instrument-relative, strict closed-candle breakout and finite causal follow-through avoid look-ahead, and metadata avoids premature correlated-feature double counting.
+
+Consequences:
+Defaults are research hypotheses requiring later sensitivity and ablation tests. Pending candidates depend on available horizon length, while prior events remain prefix-invariant. ExhaustionCandidate is only a failed-lifecycle annotation, not a P9 rejection or strategy decision. P8 is single-timeframe and has no database schema change.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

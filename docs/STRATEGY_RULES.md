@@ -135,26 +135,30 @@ Potential observable features:
 
 Do not implement until its meaning is agreed.
 
-## Spike — UNDEFINED until P8
+## Spike / Displacement — DEFINED
 
-Candidate measurements:
-- Range / ATR
-- Body / ATR
-- Body / Range
-- Close location
-- speed over N bars
+P8 definition version: `P8.SPIKE_DISPLACEMENT.V1`.
 
-Spike is not automatically displacement.
-
-## Displacement — UNDEFINED until P8
-
-Should represent an effective directional move, potentially including:
-- normalized distance
-- speed
-- structure break
-- imbalance creation
-- close quality
-- follow-through
+- A Spike is a non-doji closed candle meeting configurable inclusive Range/ATR,
+  Body/ATR, Body/Range, and directional close-location thresholds.
+- Defaults are respectively 1.5, 1.0, 0.60, and 0.75. Unavailable ATR,
+  zero ATR, or zero range cannot qualify.
+- Directional speed is close-to-close movement from exactly the configured prior
+  bar (default 3), normalized by current same-close ATR. Default minimum is 1.0.
+- A Spike becomes a Displacement candidate only when speed qualifies and its
+  close strictly breaks every prior High/Low in the configured window (default
+  3). Equality is not breakout.
+- Candidate creation is available at source close. Same-direction P2 BOS/CHoCH
+  and P5 gap creation are metadata only and never mandatory gates.
+- Follow-through freezes source ATR and body midpoint. Within the next configured
+  closed bars (default 2), directional close distance of at least 0.5 source ATR
+  confirms at the first qualifying close; equality qualifies.
+- A complete horizon without confirmation fails at its final close. Failure is
+  an ExhaustionCandidate only when that final close strictly crosses the frozen
+  source midpoint opposite direction. An incomplete horizon remains Pending.
+- P8 outputs immutable Spike observations, candidate snapshots, and lifecycle
+  events. It does not infer P9 rejection/acceptance, setups, scores, MTF context,
+  persistence, backtests, or execution intent.
 
 ## Shadow / Rejection — UNDEFINED until P9
 

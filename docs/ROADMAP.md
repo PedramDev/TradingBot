@@ -97,7 +97,7 @@ Status: COMPLETE
 - confidence deferred: no deterministic validated P7 definition
 
 ## P8 — Spike / Displacement
-Status: NOT STARTED
+Status: COMPLETE
 
 - spike definition
 - displacement definition
