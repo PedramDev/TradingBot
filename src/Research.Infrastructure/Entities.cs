@@ -218,7 +218,7 @@ public sealed class MetricValueEntity
     public Guid RunId { get; set; }
     public required string MetricVersion { get; set; }
     public required string Name { get; set; }
-    public decimal Value { get; set; }
+    public decimal? Value { get; set; }
     public required string Unit { get; set; }
     public MetricScope Scope { get; set; }
     public string? Symbol { get; set; }

@@ -258,7 +258,7 @@ public sealed record BacktestMetric
         Guid runId,
         string metricVersion,
         string name,
-        decimal value,
+        decimal? value,
         string unit,
         MetricScope scope,
         string? symbol,
@@ -293,7 +293,7 @@ public sealed record BacktestMetric
     public Guid RunId { get; init; }
     public string MetricVersion { get; init; }
     public string Name { get; init; }
-    public decimal Value { get; init; }
+    public decimal? Value { get; init; }
     public string Unit { get; init; }
     public MetricScope Scope { get; init; }
     public string? Symbol { get; init; }

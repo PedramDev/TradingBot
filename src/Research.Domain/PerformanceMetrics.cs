@@ -21,4 +21,16 @@ public sealed record PerformanceMetrics(
     decimal? RecoveryFactor,
     decimal AverageMfeR,
     decimal AverageMaeR,
-    TimeSpan AverageTimeInTrade);
+    TimeSpan AverageTimeInTrade)
+{
+    public decimal GrossPnl { get; init; }
+    public decimal NetPnl { get; init; }
+    public decimal? PayoffRatio { get; init; }
+    public decimal MaximumDrawdownPnl { get; init; }
+    public decimal AverageR { get; init; }
+    public decimal MedianR { get; init; }
+    public decimal SpreadCost { get; init; }
+    public decimal CommissionCost { get; init; }
+    public decimal SlippageCost { get; init; }
+    public decimal SwapCost { get; init; }
+}

@@ -33,6 +33,148 @@ public sealed class PostgresFactAttribute : FactAttribute
 public sealed class PostgreSqlPersistenceTests
 {
     [PostgresFact]
+    public async Task SaveAsync_WhenR4RatiosAreUndefined_PersistsCompleteNullableMetricSet()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        await using (var migrationContext = new ResearchDbContext(options))
+        {
+            await migrationContext.Database.MigrateAsync();
+        }
+
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = new BacktestRun(
+            Guid.NewGuid(), "JT-PIVOT-001", 1, "dataset-v1", "pivot-v1", "{}", "BTCUSDT", "M15",
+            start, start.AddHours(1), start, start.AddSeconds(1), BacktestRunStatus.Completed, null)
+        {
+            ExperimentId = Guid.NewGuid(),
+            StrategyVersionId = Guid.NewGuid(),
+            DatasetDefinitionId = Guid.NewGuid(),
+            IdempotencyKey = "r4-nullable-metrics",
+            CanonicalConfigurationJson = "{}",
+            ConfigurationHash = new string('4', 64),
+            ConfigurationHashAlgorithm = "SHA-256",
+            ExecutionModelVersion = "execution-v1",
+            ExecutionCostModelJson = "{}",
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
+        };
+        await SaveFoundationAsync(options, run, start);
+        var report = new R4MetricsCalculator().Calculate(
+            run.RunId, [], run.FromUtc, run.ToUtc, run.CompletedAtUtc!.Value);
+
+        await using (var writeContext = new ResearchDbContext(options))
+        {
+            await new EfBacktestResultStore(writeContext).SaveAsync(
+                new BacktestResult(run, [], [], [], report.Overall) { MetricValues = report.Values },
+                CancellationToken.None);
+        }
+
+        await using var readContext = new ResearchDbContext(options);
+        var persisted = await readContext.MetricValues.AsNoTracking()
+            .Where(metric => metric.RunId == run.RunId)
+            .ToArrayAsync(CancellationToken.None);
+        Assert.Equal(PerformanceMetricDefinitions.Count, persisted.Length);
+        Assert.Null(Assert.Single(persisted, metric => metric.Name == "PayoffRatio").Value);
+        Assert.Null(Assert.Single(persisted, metric => metric.Name == "ProfitFactor").Value);
+    }
+
+    [PostgresFact]
+    public async Task InsertMetric_WhenNaturalBreakdownIdentityIsDuplicated_DatabaseRejectsIt()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        await using var context = new ResearchDbContext(options);
+        await context.Database.MigrateAsync();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = new BacktestRun(
+            Guid.NewGuid(), "JT-PIVOT-001", 1, "dataset-v1", "pivot-v1", "{}", "BTCUSDT", "M15",
+            start, start.AddHours(1), start, start.AddSeconds(1), BacktestRunStatus.Completed, null)
+        {
+            ExperimentId = Guid.NewGuid(),
+            StrategyVersionId = Guid.NewGuid(),
+            DatasetDefinitionId = Guid.NewGuid(),
+            IdempotencyKey = "r4-metric-identity",
+            CanonicalConfigurationJson = "{}",
+            ConfigurationHash = new string('5', 64),
+            ConfigurationHashAlgorithm = "SHA-256",
+            ExecutionModelVersion = "execution-v1",
+            ExecutionCostModelJson = "{}",
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
+        };
+        const string emptyJson = "{}";
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.backtest_runs
+                ("RunId", "StrategyCode", "RulesetVersion", "DatasetVersion", "FeatureVersion",
+                 "ParametersJson", "Symbol", "Timeframe", "FromUtc", "ToUtc", "StartedAtUtc",
+                 "CompletedAtUtc", "Status", "RandomSeed", "LifecycleStatus", "LiveEligible")
+            VALUES
+                ({run.RunId}, {run.StrategyCode}, {run.RulesetVersion}, {run.DatasetVersion}, {run.FeatureVersion},
+                 ({emptyJson})::jsonb, {run.Symbol}, {run.Timeframe}, {run.FromUtc}, {run.ToUtc}, {run.StartedAtUtc},
+                 NULL, {"Running"}, NULL, {"Research"}, FALSE)
+            """);
+        var original = Assert.Single(
+            new R4MetricsCalculator().Calculate(run.RunId, [], run.FromUtc, run.ToUtc, run.CompletedAtUtc!.Value).Values,
+            metric => metric.Name == "TradeCount");
+        MetricValueEntity Entity(Guid id) => new()
+        {
+            BacktestMetricId = id,
+            RunId = original.RunId,
+            MetricVersion = original.MetricVersion,
+            Name = original.Name,
+            Value = original.Value,
+            Unit = original.Unit,
+            Scope = original.Scope,
+            CalculatedAtUtc = original.CalculatedAtUtc
+        };
+        context.MetricValues.AddRange(Entity(original.BacktestMetricId), Entity(Guid.NewGuid()));
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(
+            () => context.SaveChangesAsync(CancellationToken.None));
+        Assert.Contains(
+            EnumerateExceptionChain(error).OfType<PostgresException>(),
+            postgres => postgres.SqlState == PostgresErrorCodes.UniqueViolation);
+    }
+
+    [PostgresFact]
+    public async Task MigrateR4_WhenLegacyMetricIdentitiesOverlap_PreservesLegacyEvidence()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        await using var context = new ResearchDbContext(options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync("20260912064544_R3PivotReplayIntegrity");
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var runId = Guid.NewGuid();
+        const string emptyJson = "{}";
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.backtest_runs
+                ("RunId", "StrategyCode", "RulesetVersion", "DatasetVersion", "FeatureVersion",
+                 "ParametersJson", "Symbol", "Timeframe", "FromUtc", "ToUtc", "StartedAtUtc",
+                 "CompletedAtUtc", "Status", "RandomSeed", "LifecycleStatus", "LiveEligible")
+            VALUES
+                ({runId}, {"JT-PIVOT-001"}, {1}, {"dataset-v1"}, {"pivot-v1"},
+                 ({emptyJson})::jsonb, {"BTCUSDT"}, {"M15"}, {start}, {start.AddHours(1)}, {start},
+                 NULL, {"Running"}, NULL, {"Research"}, FALSE)
+            """);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.metric_values
+                ("BacktestMetricId", "RunId", "MetricVersion", "Name", "Value", "Unit", "Scope", "CalculatedAtUtc")
+            VALUES
+                ({Guid.NewGuid()}, {runId}, {"legacy-v1"}, {"TradeCount"}, {1m}, {"count"}, {"Overall"}, {start}),
+                ({Guid.NewGuid()}, {runId}, {"legacy-v1"}, {"TradeCount"}, {2m}, {"count"}, {"Overall"}, {start})
+            """);
+
+        await migrator.MigrateAsync();
+
+        Assert.Equal(2, await context.MetricValues.CountAsync(
+            metric => metric.RunId == runId && metric.MetricVersion == "legacy-v1",
+            CancellationToken.None));
+    }
+
+    [PostgresFact]
     public async Task Migrate_WhenLegacyRunExists_PreservesItWithNullableFoundationIdentity()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();
@@ -180,13 +322,11 @@ public sealed class PostgreSqlPersistenceTests
             AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
         };
         await SaveFoundationAsync(options, run, start);
-        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
-
         async Task SaveOnceAsync()
         {
             await using var context = new ResearchDbContext(options);
             await new EfBacktestResultStore(context).SaveAsync(
-                new BacktestResult(run, [], [], [], metrics), CancellationToken.None);
+                ResultWithR4Metrics(run), CancellationToken.None);
         }
 
         await Task.WhenAll(SaveOnceAsync(), SaveOnceAsync());
@@ -225,7 +365,6 @@ public sealed class PostgreSqlPersistenceTests
         };
         var secondRun = firstRun with { RunId = Guid.NewGuid() };
         await SaveFoundationAsync(options, firstRun, start);
-        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var ready = 0;
 
@@ -240,7 +379,7 @@ public sealed class PostgreSqlPersistenceTests
             {
                 await using var context = new ResearchDbContext(options);
                 await new EfBacktestResultStore(context).SaveAsync(
-                    new BacktestResult(run, [], [], [], metrics), CancellationToken.None);
+                    ResultWithR4Metrics(run), CancellationToken.None);
                 return null;
             }
             catch (Exception exception)
@@ -297,12 +436,10 @@ public sealed class PostgreSqlPersistenceTests
             AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
         };
         await SaveFoundationAsync(options, run, start);
-        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
-
         await using (var writeContext = new ResearchDbContext(options))
         {
             await new EfBacktestResultStore(writeContext).SaveAsync(
-                new BacktestResult(run, pivots, [], [], metrics), CancellationToken.None);
+                ResultWithR4Metrics(run, pivots), CancellationToken.None);
         }
 
         await using var readContext = new ResearchDbContext(options);
@@ -466,8 +603,6 @@ public sealed class PostgreSqlPersistenceTests
         var pivot = new PivotEvent(
             pivotId, "JT-PIVOT-001", 1, "BTCUSDT", "M15", PivotKind.High, PivotLevel.Minor,
             1, 2, start.AddMinutes(15), start.AddMinutes(30), 11m, null, null);
-        var metrics = new PerformanceMetrics(
-            1, 1m, 2m, 0m, 2m, null, 0m, 0, 0.25m, null, 2m, 0m, TimeSpan.FromMinutes(15));
         var trade = new BacktestTrade(
             Guid.NewGuid(), run.RunId, "BTCUSDT", "M15", TradeDirection.Long,
             start.AddMinutes(15), start.AddMinutes(30), 10m, 12m, 1m, 2m, 2m,
@@ -487,16 +622,9 @@ public sealed class PostgreSqlPersistenceTests
             AmbiguityResolution = AmbiguityResolution.None,
             HoldingBars = 1
         };
-        var metricValue = new BacktestMetric(
-            Guid.NewGuid(), run.RunId, "1", "TradeCount", 1m, "count", MetricScope.Overall,
-            null, null, null, null, null, run.CompletedAtUtc!.Value);
         var outcome = new TradeOutcome(
             trade.TradeId, trade.ResultR, trade.MfeR, trade.MaeR, trade.EntryTimeUtc, trade.ExitTimeUtc);
-        var firstResult = new BacktestResult(run, [pivot], [], [outcome], metrics)
-        {
-            Trades = [trade],
-            MetricValues = [metricValue]
-        };
+        var firstResult = ResultWithR4Metrics(run, [pivot], [outcome], [trade]);
 
         await using (var context = new ResearchDbContext(options))
         {
@@ -516,10 +644,7 @@ public sealed class PostgreSqlPersistenceTests
         {
             var secondRun = run with { RunId = Guid.NewGuid(), IdempotencyKey = "native-run-2" };
             var secondTrade = trade with { RunId = secondRun.RunId };
-            var secondResult = new BacktestResult(secondRun, [pivot], [], [outcome], metrics)
-            {
-                Trades = [secondTrade]
-            };
+            var secondResult = ResultWithR4Metrics(secondRun, [pivot], [outcome], [secondTrade]);
             await new EfBacktestResultStore(context).SaveAsync(secondResult, CancellationToken.None);
         }
 
@@ -606,7 +731,9 @@ public sealed class PostgreSqlPersistenceTests
             Assert.Equal(trade.AmbiguityPolicy, persistedTrade.AmbiguityPolicy);
             Assert.Equal(trade.AmbiguityResolution, persistedTrade.AmbiguityResolution);
             Assert.Equal(trade.HoldingBars, persistedTrade.HoldingBars);
-            Assert.Equal(1, await context.MetricValues.CountAsync(CancellationToken.None));
+            Assert.Equal(
+                PerformanceMetricDefinitions.Count * 12,
+                await context.MetricValues.CountAsync(CancellationToken.None));
             Assert.Equal(1, await context.ValidationResults.CountAsync(CancellationToken.None));
             context.PivotEvents.Add(new PivotEventEntity
             {
@@ -682,6 +809,28 @@ public sealed class PostgreSqlPersistenceTests
 
         Assert.Equal(expectedTables, actual.Select(item => item.Table));
         Assert.All(actual, item => Assert.Equal("research", item.Schema));
+    }
+
+    private static BacktestResult ResultWithR4Metrics(
+        BacktestRun run,
+        IReadOnlyList<PivotEvent>? pivots = null,
+        IReadOnlyList<TradeOutcome>? outcomes = null,
+        IReadOnlyList<BacktestTrade>? trades = null)
+    {
+        pivots ??= [];
+        outcomes ??= [];
+        trades ??= [];
+        var report = new R4MetricsCalculator().Calculate(
+            run.RunId,
+            trades,
+            run.FromUtc,
+            run.ToUtc,
+            run.CompletedAtUtc ?? throw new ArgumentException("Completed run required.", nameof(run)));
+        return new BacktestResult(run, pivots, [], outcomes, report.Overall)
+        {
+            Trades = trades,
+            MetricValues = report.Values
+        };
     }
 
     private static async Task SaveFoundationAsync(

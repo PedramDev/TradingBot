@@ -228,6 +228,12 @@ public sealed class ResearchBacktestEngineTests
         Assert.Equal(trade.TradeId, outcome.TradeId);
         Assert.Equal(trade.ResultR, outcome.ResultR);
         Assert.Equal(1, result.Metrics.TradeCount);
+        Assert.Equal(PerformanceMetricDefinitions.Count * 6, result.MetricValues.Count);
+        Assert.Equal(trade.NetPnl, result.Metrics.NetPnl);
+        Assert.Contains(result.MetricValues, metric =>
+            metric.Scope == Research.Domain.Foundation.MetricScope.Overall &&
+            metric.Name == "NetPnL" &&
+            metric.Value == trade.NetPnl);
         Assert.Equal("TEST-INTENT-001", result.Run.StrategyCode);
         Assert.Equal(1, result.Run.RulesetVersion);
         Assert.Same(result, store.Saved);

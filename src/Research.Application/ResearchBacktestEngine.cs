@@ -86,15 +86,17 @@ public sealed class ResearchBacktestEngine(
             var trades = new DeterministicExecutionKernel().Execute(
                 candles, intents, request.CostModel, request.AmbiguityPolicy, cancellationToken);
             IReadOnlyList<TradeOutcome> outcomes = trades.Select(trade => trade.ToOutcome()).ToArray();
-            var metrics = new PerformanceMetricsCalculator().Calculate(outcomes, request.FromUtc, request.ToUtc);
             var completedAt = clock.UtcNow;
             EnsureUtc(completedAt, nameof(clock));
+            var metricReport = new R4MetricsCalculator().Calculate(
+                request.RunId, trades, request.FromUtc, request.ToUtc, completedAt);
             var run = CreateRun(
                 request, startedAt, completedAt, BacktestRunStatus.Completed,
                 parametersJson, executionCostModelJson, configuration, strategyCode, rulesetVersion, null, null);
-            var result = new BacktestResult(run, pivots, frames, outcomes, metrics)
+            var result = new BacktestResult(run, pivots, frames, outcomes, metricReport.Overall)
             {
-                Trades = trades
+                Trades = trades,
+                MetricValues = metricReport.Values
             };
             await resultStore.SaveAsync(result, cancellationToken);
             return result;

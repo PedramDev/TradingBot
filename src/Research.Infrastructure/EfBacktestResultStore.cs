@@ -479,9 +479,10 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             throw new ArgumentException("Metric value metadata is inconsistent with its run.", nameof(result));
         }
 
-        var expectedMetrics = new Research.Domain.Metrics.PerformanceMetricsCalculator()
-            .Calculate(result.Outcomes, run.FromUtc, run.ToUtc);
-        if (result.Metrics != expectedMetrics ||
+        var expectedMetricReport = new Research.Domain.Metrics.R4MetricsCalculator().Calculate(
+            run.RunId, result.Trades, run.FromUtc, run.ToUtc, run.CompletedAtUtc.Value);
+        if (result.Metrics != expectedMetricReport.Overall ||
+            !result.MetricValues.SequenceEqual(expectedMetricReport.Values) ||
             result.Metrics.WinRate is < 0m or > 1m ||
             result.Metrics.Exposure is < 0m or > 1m ||
             result.Metrics.MaximumDrawdownR < 0m ||

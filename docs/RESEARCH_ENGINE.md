@@ -88,24 +88,28 @@ JT-PIVOT-001 itself produces features only and never emits a trade intent. Resea
 
 The execution-model version, canonical cost model, ambiguity policy, execution strategy/ruleset version, detector code/ruleset version, dataset version, feature version, parameters, and optional seed participate in the run configuration identity and are persisted with the run or its pivot evidence.
 
-## Baseline metric definitions
+## R4 metric definitions — `r4-v1`
 
-Metrics are deterministic over realized `TradeOutcome` values expressed in R:
+The auditable `BacktestTrade` records are the canonical metric input. Net PnL and `ResultR` must classify every trade consistently as winning, losing, or break-even. The persisted `r4-v1` metric set is:
 
-- `TradeCount`: number of outcomes.
-- `WinRate`: positive-R outcomes divided by all outcomes; break-even trades remain in the denominator.
-- `AverageWinR`: mean of positive outcomes, or zero when absent.
-- `AverageLossR`: signed mean of negative outcomes, or zero when absent.
-- `ExpectancyR`: arithmetic mean of all outcomes.
-- `ProfitFactor`: gross positive R divided by absolute gross negative R; null when there is no gross loss.
-- `MaximumDrawdownR`: largest peak-to-subsequent-trough decline in cumulative realized R, with initial equity and peak equal to zero.
-- `LongestLosingStreak`: longest consecutive sequence of negative outcomes; zero/break-even resets the streak.
-- `Exposure`: union of trade-open time intervals divided by the explicit observation interval, so overlapping trades are not double-counted.
-- `RecoveryFactor`: net realized R divided by maximum drawdown R; null when drawdown is zero.
-- `AverageMfeR` / `AverageMaeR`: means of non-negative favorable/adverse R magnitudes.
-- `AverageTimeInTrade`: mean exit-minus-entry duration.
+- `TradeCount`: number of realized trades.
+- `GrossPnL` / `NetPnL`: sums of the corresponding per-trade values. PnL uses the instrument's native price-times-quantity unit; currency conversion is not inferred.
+- `WinRate`: positive-Net-PnL trades divided by all trades; break-even trades remain in the denominator.
+- `PayoffRatio`: average `ResultR` of positive-Net-PnL trades divided by the absolute average `ResultR` of negative-Net-PnL trades.
+- `ProfitFactor`: sum of positive Net PnL divided by the absolute sum of negative Net PnL.
+- `Expectancy` / `AverageR`: arithmetic mean of `ResultR`. Both names intentionally carry the same value in `r4-v1` because the acceptance contract exposes both.
+- `MedianR`: the middle ordered `ResultR`, or the mean of the two middle values for an even count.
+- `MaxDrawdown`: largest peak-to-subsequent-trough decline in cumulative Net PnL. Trades are ordered by exit UTC, entry UTC, then trade ID; initial equity and peak are zero.
+- `MAE` / `MFE`: arithmetic means of the persisted non-negative per-trade R magnitudes.
+- `SpreadCost`, `CommissionCost`, `SlippageCost`, and `SwapCost`: sums of their explicit non-negative components.
 
-An empty outcome set returns zero-valued count/rate/averages/drawdown/exposure and null profit/recovery factors. Sharpe and Sortino are intentionally excluded until a return sampling convention is approved.
+`PayoffRatio` and `ProfitFactor` are persisted as null when there is no losing trade; they are zero when losses exist but no winning trade exists. Empty sets have zero count, PnL, costs, rates, R aggregates, excursions, and drawdown, with both ratios null.
+
+The calculator emits the complete metric set for Overall and independently for every Symbol, Timeframe, Session, Regime, and CalendarYear bucket. These are single-dimension breakdowns, not implicit cross-products. Calendar year is assigned from `ExitTimeUtc`; null or whitespace session/regime labels use the explicit `Unknown` bucket. Scopes, keys, metric names, units, row IDs, and ordering are deterministic. The result store rejects incomplete, reordered, or modified projections before connecting to PostgreSQL.
+
+Persisted R4 decimal values are canonicalized to scale 12 with midpoint rounding away from zero, matching the PostgreSQL `numeric(28,12)` evidence columns.
+
+The fixed `backtest_metrics` aggregate retains supplemental R-based research diagnostics (`AverageWinR`, `AverageLossR`, `MaximumDrawdownR`, losing streak, exposure, recovery, and average holding time). Sharpe and Sortino remain excluded until a return-sampling convention is approved.
 
 ## PostgreSQL persistence
 
@@ -121,6 +125,8 @@ EF Core and Npgsql map a dedicated `research` schema with:
 - `backtest_trades` and `metric_values`
 
 Candle dataset/symbol/timeframe/sequence and dataset/symbol/timeframe/close-time keys are unique. Historical reads are ordered bulk range queries rather than per-candle queries. Each run stores dataset/feature/ruleset identity, exact parameter JSON, UTC range and timestamps, lifecycle/live eligibility, and optional seed. Result writes are transactional. `IBacktestEvidenceReader` reconstructs completed-run detector parameters and every persisted pivot field for deterministic replay. EF maps both run-scoped pivot self-references; PostgreSQL additionally checks new Minor/Major graph rows while legacy constraints remain non-destructive and unvalidated.
+
+R4 makes `metric_values.Value` nullable so undefined ratios remain explicit rather than being fabricated as zero. The R4 migration also creates a PostgreSQL-only partial expression index for `r4-v1`; it normalizes nullable breakdown keys and enforces concurrent natural-identity uniqueness without invalidating overlapping legacy metric rows. This index is intentionally migration-managed rather than represented by the weaker pre-existing EF nullable-column index.
 
 The migration is managed with the repository-local `dotnet-ef` tool.
 

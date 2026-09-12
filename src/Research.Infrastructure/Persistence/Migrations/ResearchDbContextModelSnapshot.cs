@@ -552,7 +552,7 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
-                    b.Property<decimal>("Value")
+                    b.Property<decimal?>("Value")
                         .HasPrecision(28, 12)
                         .HasColumnType("numeric(28,12)");
 

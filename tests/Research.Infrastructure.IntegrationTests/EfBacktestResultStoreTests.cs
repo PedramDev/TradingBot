@@ -51,6 +51,24 @@ public sealed class EfBacktestResultStoreTests
     }
 
     [Fact]
+    public async Task SaveAsync_WhenR4MetricProjectionIsTampered_RejectsBeforeConnecting()
+    {
+        await using var context = CreateContext();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = CreateRun(start);
+        var report = new R4MetricsCalculator().Calculate(
+            run.RunId, [], run.FromUtc, run.ToUtc, run.CompletedAtUtc!.Value);
+        var tampered = report.Values
+            .Select(metric => metric.Name == "NetPnL" ? metric with { Value = 1m } : metric)
+            .ToArray();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new EfBacktestResultStore(context).SaveAsync(
+                new BacktestResult(run, [], [], [], report.Overall) { MetricValues = tampered },
+                CancellationToken.None));
+    }
+
+    [Fact]
     public async Task SaveAsync_WhenOutcomeHasNoAuditableTrade_RejectsBeforeConnecting()
     {
         await using var context = CreateContext();
