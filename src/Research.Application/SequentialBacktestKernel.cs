@@ -44,18 +44,7 @@ public sealed class SequentialBacktestKernel
         IReadOnlyList<ResearchCandle> candles,
         IReadOnlyList<PivotEvent> pivots)
     {
-        for (var index = 1; index < candles.Count; index++)
-        {
-            var previous = candles[index - 1];
-            var current = candles[index];
-            if (current.Sequence <= previous.Sequence ||
-                current.CloseTimeUtc <= previous.CloseTimeUtc ||
-                !StringComparer.Ordinal.Equals(current.Symbol, previous.Symbol) ||
-                !StringComparer.Ordinal.Equals(current.Timeframe, previous.Timeframe))
-            {
-                throw new ArgumentException("Replay candles must have one identity and strictly increasing sequence and close time.", nameof(candles));
-            }
-        }
+        CandleStreamValidator.Validate(candles, nameof(candles));
 
         if (candles.Count == 0 && pivots.Count > 0)
         {

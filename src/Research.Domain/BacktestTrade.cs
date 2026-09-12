@@ -1,3 +1,5 @@
+using Research.Domain.Backtesting;
+
 namespace Research.Domain.Metrics;
 
 public enum TradeDirection
@@ -41,6 +43,11 @@ public sealed record BacktestTrade
         if (string.IsNullOrWhiteSpace(symbol) || string.IsNullOrWhiteSpace(timeframe))
         {
             throw new ArgumentException("Symbol and timeframe are required.");
+        }
+
+        if (!Enum.IsDefined(direction))
+        {
+            throw new ArgumentOutOfRangeException(nameof(direction));
         }
 
         if (entryTimeUtc.Offset != TimeSpan.Zero || exitTimeUtc.Offset != TimeSpan.Zero)
@@ -118,6 +125,19 @@ public sealed record BacktestTrade
     public decimal? TargetPrice { get; init; }
     public string? Session { get; init; }
     public string? Regime { get; init; }
+    public long SignalSequence { get; init; }
+    public DateTimeOffset SignalTimeUtc { get; init; }
+    public long EntrySequence { get; init; }
+    public long ExitSequence { get; init; }
+    public decimal EntryReferencePrice { get; init; }
+    public decimal ExitReferencePrice { get; init; }
+    public EntryOrderType EntryOrderType { get; init; }
+    public decimal? RequestedLimitPrice { get; init; }
+    public int EntryExpiryBars { get; init; }
+    public TradeExitReason ExitReason { get; init; }
+    public IntrabarAmbiguityPolicy AmbiguityPolicy { get; init; }
+    public AmbiguityResolution AmbiguityResolution { get; init; }
+    public int HoldingBars { get; init; }
 
     public TradeOutcome ToOutcome() => new(TradeId, ResultR, MfeR, MaeR, EntryTimeUtc, ExitTimeUtc);
 }

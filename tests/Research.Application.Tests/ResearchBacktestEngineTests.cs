@@ -1,6 +1,8 @@
 using Research.Application.Backtesting;
 using Research.Contracts;
+using Research.Domain.Backtesting;
 using Research.Domain.MarketData;
+using Research.Domain.Metrics;
 using Research.Domain.Pivots;
 using Research.Domain.Runs;
 
@@ -168,6 +170,67 @@ public sealed class ResearchBacktestEngineTests
         Assert.Equal(cancellation.Token, exception.CancellationToken);
     }
 
+    [Fact]
+    public async Task RunAsync_WhenExecutionModelChanges_ChangesConfigurationIdentityAndPersistsPolicy()
+    {
+        var start = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        var candle = new ResearchCandle(
+            "BTCUSDT", "M15", 0, start, start.AddMinutes(15), 100m, 101m, 99m, 100m, null, "dataset-v1");
+        var baselineRequest = new ResearchBacktestRequest(
+            Guid.NewGuid(), "execution-baseline", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "BTCUSDT", "M15", candle.CloseTimeUtc, candle.CloseTimeUtc.AddMinutes(1),
+            "dataset-v1", "feature-v1", PivotParameters.Default, null);
+        var changedRequest = baselineRequest with
+        {
+            RunId = Guid.NewGuid(),
+            IdempotencyKey = "execution-changed",
+            ExecutionModelVersion = "execution-v1",
+            CostModel = new ExecutionCostModel(2m, 0.5m, 0.25m, 0.1m),
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.TargetFirst
+        };
+
+        var baseline = await new ResearchBacktestEngine(
+                new StubCandleSource([candle]), new RecordingResultStore(), new StubClock(start, start.AddSeconds(1)))
+            .RunAsync(baselineRequest, CancellationToken.None);
+        var changed = await new ResearchBacktestEngine(
+                new StubCandleSource([candle]), new RecordingResultStore(), new StubClock(start, start.AddSeconds(1)))
+            .RunAsync(changedRequest, CancellationToken.None);
+
+        Assert.NotEqual(baseline.Run.ConfigurationHash, changed.Run.ConfigurationHash);
+        Assert.Equal("execution-v1", changed.Run.ExecutionModelVersion);
+        Assert.Equal(IntrabarAmbiguityPolicy.TargetFirst, changed.Run.AmbiguityPolicy);
+        Assert.Contains("\"SpreadPerUnit\":2", changed.Run.ExecutionCostModelJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenIntentStrategySignals_ExecutesAndPersistsTradeOutcomesAndMetrics()
+    {
+        var start = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        var candles = new[]
+        {
+            new ResearchCandle("BTCUSDT", "M15", 0, start, start.AddMinutes(15), 100m, 101m, 99m, 100m, null, "dataset-v1"),
+            new ResearchCandle("BTCUSDT", "M15", 1, start.AddMinutes(15), start.AddMinutes(30), 100m, 106m, 99m, 105m, null, "dataset-v1"),
+            new ResearchCandle("BTCUSDT", "M15", 2, start.AddMinutes(30), start.AddMinutes(45), 105m, 106m, 104m, 105m, null, "dataset-v1")
+        };
+        var request = new ResearchBacktestRequest(
+            Guid.NewGuid(), "execution-path", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "BTCUSDT", "M15", candles[0].CloseTimeUtc, candles[^1].CloseTimeUtc,
+            "dataset-v1", "feature-v1", PivotParameters.Default, null);
+        var store = new RecordingResultStore();
+        var strategy = new SingleIntentStrategy(candles[0].Sequence);
+
+        var result = await new ResearchBacktestEngine(
+                new StubCandleSource(candles), store, new StubClock(start, start.AddSeconds(1)), strategy)
+            .RunAsync(request, CancellationToken.None);
+
+        var trade = Assert.Single(result.Trades);
+        var outcome = Assert.Single(result.Outcomes);
+        Assert.Equal(trade.TradeId, outcome.TradeId);
+        Assert.Equal(trade.ResultR, outcome.ResultR);
+        Assert.Equal(1, result.Metrics.TradeCount);
+        Assert.Same(result, store.Saved);
+    }
+
     private sealed class StubCandleSource(IReadOnlyList<ResearchCandle> candles) : IHistoricalCandleSource
     {
         public int LoadCount { get; private set; }
@@ -201,6 +264,26 @@ public sealed class ResearchBacktestEngineTests
             }
             Failed = run;
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class SingleIntentStrategy(long signalSequence) : ITradeIntentStrategy
+    {
+        public IReadOnlyList<TradeIntent> Evaluate(
+            ResearchBacktestRequest request,
+            BacktestFrame frame,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return frame.Candle.Sequence != signalSequence
+                ? []
+                :
+                [
+                    new TradeIntent(
+                        Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"), request.RunId,
+                        frame.Candle.Sequence, frame.Candle.CloseTimeUtc, TradeDirection.Long,
+                        EntryOrderType.MarketNextOpen, null, 1, 95m, 104m, 1m, "test", "test")
+                ];
         }
     }
 

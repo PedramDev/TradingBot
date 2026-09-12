@@ -31,4 +31,16 @@ public sealed class BacktestTradeTests
             0.4m, 0.5m, 0.25m, 0.25m, 1.5m, 2m, 0.5m,
             98m, 104m, null, null));
     }
+
+    [Fact]
+    public void Constructor_WhenDirectionIsUnknown_Throws()
+    {
+        var entry = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BacktestTrade(
+            Guid.NewGuid(), Guid.NewGuid(), "BTCUSDT", "M15", (TradeDirection)999,
+            entry, entry.AddMinutes(30), 100m, 103m, 2m, 6m, 6m,
+            0m, 0m, 0m, 0m, 1.5m, 2m, 0.5m,
+            98m, 104m, null, null));
+    }
 }

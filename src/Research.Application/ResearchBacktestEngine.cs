@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Research.Application.Configuration;
 using Research.Application.Pivots;
 using Research.Contracts;
+using Research.Domain.Backtesting;
 using Research.Domain.Metrics;
 using Research.Domain.Runs;
 
@@ -11,7 +12,8 @@ namespace Research.Application.Backtesting;
 public sealed class ResearchBacktestEngine(
     IHistoricalCandleSource candleSource,
     IBacktestResultStore resultStore,
-    IResearchClock clock)
+    IResearchClock clock,
+    ITradeIntentStrategy? tradeIntentStrategy = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -28,6 +30,7 @@ public sealed class ResearchBacktestEngine(
         var startedAt = clock.UtcNow;
         EnsureUtc(startedAt, nameof(clock));
         var parametersJson = SerializeParameters(request.Parameters);
+        var executionCostModelJson = SerializeExecutionCostModel(request.CostModel);
         var configuration = DeterministicConfigurationHasher.Compute(JsonSerializer.Serialize(
             new
             {
@@ -39,6 +42,9 @@ public sealed class ResearchBacktestEngine(
                 RulesetVersion = JtPivotDetector.RulesetVersion,
                 request.DatasetVersion,
                 request.FeatureVersion,
+                request.ExecutionModelVersion,
+                ExecutionCostModel = JsonSerializer.Deserialize<JsonElement>(executionCostModelJson),
+                request.AmbiguityPolicy,
                 request.Symbol,
                 request.Timeframe,
                 request.FromUtc,
@@ -63,14 +69,20 @@ public sealed class ResearchBacktestEngine(
             cancellationToken.ThrowIfCancellationRequested();
             var pivots = new JtPivotDetector().Detect(candles, request.Parameters, cancellationToken);
             var frames = new SequentialBacktestKernel().Replay(candles, pivots, cancellationToken);
-            IReadOnlyList<TradeOutcome> outcomes = [];
+            var intents = GenerateIntents(request, frames, tradeIntentStrategy, cancellationToken);
+            var trades = new DeterministicExecutionKernel().Execute(
+                candles, intents, request.CostModel, request.AmbiguityPolicy, cancellationToken);
+            IReadOnlyList<TradeOutcome> outcomes = trades.Select(trade => trade.ToOutcome()).ToArray();
             var metrics = new PerformanceMetricsCalculator().Calculate(outcomes, request.FromUtc, request.ToUtc);
             var completedAt = clock.UtcNow;
             EnsureUtc(completedAt, nameof(clock));
             var run = CreateRun(
                 request, startedAt, completedAt, BacktestRunStatus.Completed,
-                parametersJson, configuration, null, null);
-            var result = new BacktestResult(run, pivots, frames, outcomes, metrics);
+                parametersJson, executionCostModelJson, configuration, null, null);
+            var result = new BacktestResult(run, pivots, frames, outcomes, metrics)
+            {
+                Trades = trades
+            };
             await resultStore.SaveAsync(result, cancellationToken);
             return result;
         }
@@ -80,7 +92,8 @@ public sealed class ResearchBacktestEngine(
             EnsureUtc(cancelledAt, nameof(clock));
             var cancelledRun = CreateRun(
                 request, startedAt, cancelledAt, BacktestRunStatus.Cancelled,
-                parametersJson, configuration, "Cancelled", "Research execution was cancelled before completion.");
+                parametersJson, executionCostModelJson, configuration,
+                "Cancelled", "Research execution was cancelled before completion.");
             try
             {
                 await resultStore.SaveTerminalFailureAsync(cancelledRun, CancellationToken.None);
@@ -97,7 +110,8 @@ public sealed class ResearchBacktestEngine(
             EnsureUtc(failedAt, nameof(clock));
             var failedRun = CreateRun(
                 request, startedAt, failedAt, BacktestRunStatus.Failed,
-                parametersJson, configuration, FailureCode(exception), "Research execution failed before completion.");
+                parametersJson, executionCostModelJson, configuration,
+                FailureCode(exception), "Research execution failed before completion.");
             try
             {
                 await resultStore.SaveTerminalFailureAsync(failedRun, CancellationToken.None);
@@ -116,6 +130,7 @@ public sealed class ResearchBacktestEngine(
         DateTimeOffset completedAt,
         BacktestRunStatus status,
         string parametersJson,
+        string executionCostModelJson,
         DeterministicConfiguration configuration,
         string? failureCode,
         string? failureDetail) => new(
@@ -142,7 +157,10 @@ public sealed class ResearchBacktestEngine(
             ConfigurationHash = configuration.Hash,
             ConfigurationHashAlgorithm = configuration.HashAlgorithm,
             FailureCode = failureCode,
-            FailureDetail = failureDetail
+            FailureDetail = failureDetail,
+            ExecutionModelVersion = request.ExecutionModelVersion,
+            ExecutionCostModelJson = executionCostModelJson,
+            AmbiguityPolicy = request.AmbiguityPolicy
         };
 
     private static string FailureCode(Exception exception) => exception switch
@@ -151,6 +169,40 @@ public sealed class ResearchBacktestEngine(
         ArgumentException => "InvalidInput",
         _ => "ExecutionFailure"
     };
+
+    private static IReadOnlyList<Research.Domain.Backtesting.TradeIntent> GenerateIntents(
+        ResearchBacktestRequest request,
+        IReadOnlyList<BacktestFrame> frames,
+        ITradeIntentStrategy? strategy,
+        CancellationToken cancellationToken)
+    {
+        if (strategy is null)
+        {
+            return [];
+        }
+
+        var intents = new List<Research.Domain.Backtesting.TradeIntent>();
+        foreach (var frame in frames)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var frameIntents = strategy.Evaluate(request, frame, cancellationToken)
+                ?? throw new InvalidDataException("The trade intent strategy returned a null collection.");
+            foreach (var intent in frameIntents)
+            {
+                if (intent.RunId != request.RunId ||
+                    intent.SignalSequence != frame.Candle.Sequence ||
+                    intent.SignalTimeUtc != frame.Candle.CloseTimeUtc)
+                {
+                    throw new InvalidDataException(
+                        "Trade intents must belong to the run and the current confirmation-safe frame.");
+                }
+
+                intents.Add(intent);
+            }
+        }
+
+        return intents;
+    }
 
     private static string SerializeParameters(Research.Domain.Pivots.PivotParameters parameters) =>
         JsonSerializer.Serialize(
@@ -167,8 +219,25 @@ public sealed class ResearchBacktestEngine(
             },
             JsonOptions);
 
+    private static string SerializeExecutionCostModel(Research.Domain.Backtesting.ExecutionCostModel costModel) =>
+        JsonSerializer.Serialize(
+            new
+            {
+                costModel.SpreadPerUnit,
+                costModel.SlippagePerUnitPerSide,
+                costModel.CommissionPerUnitPerSide,
+                costModel.SwapPerUnitPerBar
+            },
+            JsonOptions);
+
     private static void ValidateRequest(ResearchBacktestRequest request)
     {
+        ArgumentNullException.ThrowIfNull(request.CostModel);
+        if (!Enum.IsDefined(request.AmbiguityPolicy))
+        {
+            throw new ArgumentOutOfRangeException(nameof(request));
+        }
+
         if (request.RunId == Guid.Empty ||
             request.ExperimentId == Guid.Empty ||
             request.StrategyVersionId == Guid.Empty ||
@@ -181,7 +250,8 @@ public sealed class ResearchBacktestEngine(
             string.IsNullOrWhiteSpace(request.Symbol) ||
             string.IsNullOrWhiteSpace(request.Timeframe) ||
             string.IsNullOrWhiteSpace(request.DatasetVersion) ||
-            string.IsNullOrWhiteSpace(request.FeatureVersion))
+            string.IsNullOrWhiteSpace(request.FeatureVersion) ||
+            string.IsNullOrWhiteSpace(request.ExecutionModelVersion))
         {
             throw new ArgumentException("Symbol, timeframe, dataset version, and feature version are required.", nameof(request));
         }

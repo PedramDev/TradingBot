@@ -1,3 +1,5 @@
+using Research.Domain.Backtesting;
+
 namespace Research.Domain.Runs;
 
 public enum BacktestRunStatus
@@ -36,4 +38,7 @@ public sealed record BacktestRun(
     public string ConfigurationHashAlgorithm { get; init; } = string.Empty;
     public string? FailureCode { get; init; }
     public string? FailureDetail { get; init; }
+    public string ExecutionModelVersion { get; init; } = string.Empty;
+    public string ExecutionCostModelJson { get; init; } = string.Empty;
+    public IntrabarAmbiguityPolicy AmbiguityPolicy { get; init; }
 }

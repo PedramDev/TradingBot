@@ -73,7 +73,20 @@ Major confirmation is the latest of Minor confirmation, retracement observation,
 
 Historical candles are loaded once for the requested range and replayed in memory. At a candle close, the kernel exposes only pivot events whose `ConfirmationTimeUtc` is less than or equal to that market clock. It never exposes a pivot at occurrence time merely because an offline detector can inspect the complete dataset.
 
-JT-PIVOT-001 produces features only. Its outcome list is empty and it has no execution path.
+JT-PIVOT-001 itself produces features only and never emits a trade intent. Research strategies can be injected through the local `ITradeIntentStrategy` contract. The orchestrator invokes that contract once per confirmation-safe frame and rejects intents that do not identify the current run, candle sequence, and candle close. No broker or live-order path exists.
+
+## Deterministic execution semantics — `deterministic-ohlc-v1`
+
+- Market intents emitted at a closed signal candle enter only at the next candle open. A final-candle signal therefore cannot enter.
+- Limit intents become active on the next candle for exactly `EntryExpiryBars` candles. If the limit is marketable at a candle open, it fills at that open, including deterministic favorable gap improvement. Otherwise, an OHLC touch fills at the requested limit.
+- OHLC data cannot reveal whether a stop or target happened before or after an intrabar limit fill. Consequently, an intrabar fill becomes effective at that candle's close and stop/target, excursion, exposure, and holding-bar evaluation begins on the following candle. An intrabar touch on the final candle produces no executable trade. A marketable-at-open limit fill uses the open timestamp and can evaluate its entry candle because the open precedes that candle's range.
+- When stop and target are both touched on an eligible candle, the persisted `IntrabarAmbiguityPolicy` deterministically selects `StopFirst` or `TargetFirst`; unknown enum values are rejected.
+- An open position at the end of the dataset closes at the final completed candle close with `ExitReason = EndOfData`.
+- Input candles and trade intents are strictly validated and processed in sequence order. Strategy implementations receive one frame at a time, and the execution kernel accepts only signals tied to a closed candle.
+- `SpreadPerUnit` is charged once per round trip. Slippage and commission are charged per side, and swap is charged per held bar. `GrossPnl` is computed from unadjusted reference fills; `NetPnl` subtracts every separately persisted cost. `EntryPrice` and `ExitPrice` include the adverse spread and slippage adjustments for auditability.
+- Every persisted trade includes run/trade identity, signal/entry/exit sequence and UTC time, requested order behavior, reference and adjusted prices, quantity, stop, target, gross/net PnL, cost decomposition, R result, MFE/MAE, holding bars, ambiguity decision, session, and regime.
+
+The execution-model version, canonical cost model, ambiguity policy, strategy/ruleset version, dataset version, feature version, parameters, and optional seed participate in the run configuration identity and are persisted with the run.
 
 ## Baseline metric definitions
 
@@ -103,6 +116,9 @@ EF Core and Npgsql map a dedicated `research` schema with:
 - `pivot_events`
 - `trade_outcomes`
 - `backtest_metrics`
+- `research_sources`, `research_claims`, `strategy_definitions`, and `strategy_versions`
+- `dataset_definitions`, `experiments`, and `validation_results`
+- `backtest_trades` and `metric_values`
 
 Candle dataset/symbol/timeframe/sequence and dataset/symbol/timeframe/close-time keys are unique. Historical reads are ordered bulk range queries rather than per-candle queries. Each run stores dataset/feature/ruleset identity, exact parameter JSON, UTC range and timestamps, lifecycle/live eligibility, and optional seed. Result writes are transactional.
 
