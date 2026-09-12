@@ -89,21 +89,21 @@ P3 definition version: `P3.SUPPLY_DEMAND.V1`.
 
 Defaults are configurable research hypotheses, not validated market facts.
 
-## FTB — PARTIALLY DEFINED
+## FTB / Freshness — DEFINED
 
-Concept:
-First valid return to a fresh zone after its creation/confirmation.
+P4 definition version: `P4.FTB_FRESHNESS.V1`.
 
-Must define:
-- what counts as a touch
-- wick/body rules
-- exact boundary inclusion
-- gap-through behavior
-- touch on creation candles
-- higher/lower timeframe interaction
-- invalidation before first return
-
-Persist touch count/state.
+- Analysis is closed-candle and same-stream only. A zone is touch-eligible beginning with the candle after its P3 confirmation/departure close; creation/base/departure candles never touch it.
+- A zone starts armed from its favorable departure side. Demand's favorable side is a strict close above UpperBound; Supply's is a strict close below LowerBound.
+- An armed candle touches when its full `[Low, High]` intersects the closed zone interval inclusively. Body contact is reported when `[min(Open, Close), max(Open, Close)]` also intersects; otherwise contact is wick-only.
+- One continuous intersection is one return episode. A touch disarms the zone. A later favorable-side close re-arms it but is not itself a touch.
+- The first valid touch is FTB, later valid episodes are Retested, and `IsFresh` is exactly `TouchCount == 0`.
+- Demand penetration is `clamp((UpperBound - Low) / Width, 0, 1)`; Supply penetration is `clamp((High - LowerBound) / Width, 0, 1)`. Zero-width touched zones report typed `ZeroDenominator`; untouched zones report `NotObserved`.
+- Gap-through requires a prior favorable-side close and a current open strictly beyond Distal. It emits GapThrough, never touch. A favorable close may re-arm for a later candle.
+- P3 strict close invalidation is evaluated before touch. A same-close GapThrough event precedes Invalidated; an invalidating candle cannot touch. Equality at Distal does not invalidate.
+- Age is elapsed closed bars from confirmation and freezes at invalidation. Invalidation without a touch leaves `IsFresh = true` while state is Invalidated.
+- Events are ordered by availability close, zone ID, and event kind. P4 does not infer higher-timeframe interaction, expiry, weakening, approach quality, fill, or gap lifecycle.
+- Zone snapshots and append-only events are persisted with P1/P3/P4 versions and effective detector configuration.
 
 ## Gap / Imbalance — UNDEFINED until P5
 

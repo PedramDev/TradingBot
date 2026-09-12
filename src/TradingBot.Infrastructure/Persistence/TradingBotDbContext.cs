@@ -9,10 +9,16 @@ public sealed class TradingBotDbContext(DbContextOptions<TradingBotDbContext> op
 
     public DbSet<CandleEntity> Candles => Set<CandleEntity>();
 
+    public DbSet<ZoneEntity> Zones => Set<ZoneEntity>();
+
+    public DbSet<ZoneEventEntity> ZoneEvents => Set<ZoneEventEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ConfigureInstrument(modelBuilder);
         ConfigureCandle(modelBuilder);
+        ConfigureZone(modelBuilder);
+        ConfigureZoneEvent(modelBuilder);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -122,6 +128,129 @@ public sealed class TradingBotDbContext(DbContextOptions<TradingBotDbContext> op
             .HasDatabaseName("ix_candles_instrument_timeframe_open_time");
     }
 
+    private static void ConfigureZone(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<ZoneEntity>();
+        entity.ToTable(
+            "supply_demand_zones",
+            table =>
+            {
+                table.HasCheckConstraint("ck_zones_timeframe_positive", "timeframe_minutes > 0");
+                table.HasCheckConstraint("ck_zones_touch_age_nonnegative", "touch_count >= 0 AND age_bars >= 0");
+                table.HasCheckConstraint("ck_zones_bounds_nonnegative", "proximal >= 0 AND distal >= 0");
+                table.HasCheckConstraint(
+                    "ck_zones_penetration",
+                    "(max_penetration_status = 0 AND max_penetration_fraction BETWEEN 0 AND 1) " +
+                    "OR (max_penetration_status <> 0 AND max_penetration_fraction IS NULL)");
+            });
+        entity.HasKey(zone => zone.Id).HasName("pk_zones");
+        entity.Property(zone => zone.Id).HasColumnName("id").UseIdentityByDefaultColumn();
+        entity.Property(zone => zone.InstrumentId).HasColumnName("instrument_id").IsRequired();
+        entity.Property(zone => zone.TimeframeMinutes).HasColumnName("timeframe_minutes").IsRequired();
+        entity.Property(zone => zone.Provider).HasColumnName("provider").HasMaxLength(64).IsRequired();
+        entity.Property(zone => zone.ZoneType).HasColumnName("zone_type").IsRequired();
+        entity.Property(zone => zone.Pattern).HasColumnName("pattern").IsRequired();
+        entity.Property(zone => zone.ArrivalOpenTimeUtc).HasColumnName("arrival_open_time_utc").HasColumnType("timestamp with time zone").IsRequired();
+        entity.Property(zone => zone.BaseStartOpenTimeUtc).HasColumnName("base_start_open_time_utc").HasColumnType("timestamp with time zone").IsRequired();
+        entity.Property(zone => zone.BaseEndOpenTimeUtc).HasColumnName("base_end_open_time_utc").HasColumnType("timestamp with time zone").IsRequired();
+        entity.Property(zone => zone.DepartureOpenTimeUtc).HasColumnName("departure_open_time_utc").HasColumnType("timestamp with time zone").IsRequired();
+        entity.Property(zone => zone.Proximal).HasColumnName("proximal").HasPrecision(38, 18).IsRequired();
+        entity.Property(zone => zone.Distal).HasColumnName("distal").HasPrecision(38, 18).IsRequired();
+        entity.Property(zone => zone.CreatedAtUtc).HasColumnName("created_at_utc").HasColumnType("timestamp with time zone").IsRequired();
+        entity.Property(zone => zone.ConfirmedAtUtc).HasColumnName("confirmed_at_utc").HasColumnType("timestamp with time zone").IsRequired();
+        entity.Property(zone => zone.State).HasColumnName("state").IsRequired();
+        entity.Property(zone => zone.TouchCount).HasColumnName("touch_count").IsRequired();
+        entity.Property(zone => zone.MaxPenetrationStatus).HasColumnName("max_penetration_status").IsRequired();
+        entity.Property(zone => zone.MaxPenetrationFraction).HasColumnName("max_penetration_fraction").HasPrecision(38, 18);
+        entity.Property(zone => zone.IsFresh).HasColumnName("is_fresh").IsRequired();
+        entity.Property(zone => zone.AgeBars).HasColumnName("age_bars").IsRequired();
+        entity.Property(zone => zone.InvalidatedAtUtc).HasColumnName("invalidated_at_utc").HasColumnType("timestamp with time zone");
+        entity.Property(zone => zone.CandleFeatureVersion).HasColumnName("candle_feature_version").HasMaxLength(128).IsRequired();
+        entity.Property(zone => zone.SupplyDemandVersion).HasColumnName("supply_demand_version").HasMaxLength(128).IsRequired();
+        entity.Property(zone => zone.FreshnessVersion).HasColumnName("freshness_version").HasMaxLength(128).IsRequired();
+        entity.Property(zone => zone.AtrPeriod).HasColumnName("atr_period").IsRequired();
+        entity.Property(zone => zone.AtrPercentileLookback).HasColumnName("atr_percentile_lookback").IsRequired();
+        entity.Property(zone => zone.MaximumBaseCandles).HasColumnName("maximum_base_candles").IsRequired();
+        entity.Property(zone => zone.BaseMaxRangeAtr).HasColumnName("base_max_range_atr").HasPrecision(38, 18).IsRequired();
+        entity.Property(zone => zone.BaseMaxBodyRange).HasColumnName("base_max_body_range").HasPrecision(38, 18).IsRequired();
+        entity.Property(zone => zone.LegMinBodyAtr).HasColumnName("leg_min_body_atr").HasPrecision(38, 18).IsRequired();
+        entity.HasOne(zone => zone.Instrument)
+            .WithMany()
+            .HasForeignKey(zone => zone.InstrumentId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_zones_instruments_instrument_id");
+        entity.HasIndex(zone => new
+        {
+            zone.InstrumentId,
+            zone.TimeframeMinutes,
+            zone.Provider,
+            zone.ZoneType,
+            zone.Pattern,
+            zone.ArrivalOpenTimeUtc,
+            zone.BaseStartOpenTimeUtc,
+            zone.BaseEndOpenTimeUtc,
+            zone.DepartureOpenTimeUtc,
+            zone.Proximal,
+            zone.Distal,
+            zone.CreatedAtUtc,
+            zone.ConfirmedAtUtc,
+            zone.CandleFeatureVersion,
+            zone.SupplyDemandVersion,
+            zone.FreshnessVersion,
+            zone.AtrPeriod,
+            zone.AtrPercentileLookback,
+            zone.MaximumBaseCandles,
+            zone.BaseMaxRangeAtr,
+            zone.BaseMaxBodyRange,
+            zone.LegMinBodyAtr,
+        }).IsUnique().HasDatabaseName("ux_supply_demand_zones_identity_configuration");
+        entity.HasIndex(zone => new
+        {
+            zone.InstrumentId,
+            zone.TimeframeMinutes,
+            zone.Provider,
+            zone.ConfirmedAtUtc,
+        }).HasDatabaseName("ix_supply_demand_zones_stream_confirmation");
+    }
+
+    private static void ConfigureZoneEvent(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<ZoneEventEntity>();
+        entity.ToTable(
+            "zone_events",
+            table =>
+            {
+                table.HasCheckConstraint("ck_zone_events_age_nonnegative", "age_bars >= 0");
+                table.HasCheckConstraint(
+                    "ck_zone_events_penetration",
+                    "(penetration_status = 0 AND penetration_fraction BETWEEN 0 AND 1) " +
+                    "OR (penetration_status <> 0 AND penetration_fraction IS NULL)");
+            });
+        entity.HasKey(value => value.Id).HasName("pk_zone_events");
+        entity.Property(value => value.Id).HasColumnName("id").UseIdentityByDefaultColumn();
+        entity.Property(value => value.ZoneId).HasColumnName("zone_id").IsRequired();
+        entity.Property(value => value.Kind).HasColumnName("kind").IsRequired();
+        entity.Property(value => value.State).HasColumnName("state").IsRequired();
+        entity.Property(value => value.TriggerOpenTimeUtc).HasColumnName("trigger_open_time_utc").HasColumnType("timestamp with time zone").IsRequired();
+        entity.Property(value => value.AvailableAtUtc).HasColumnName("available_at_utc").HasColumnType("timestamp with time zone").IsRequired();
+        entity.Property(value => value.AgeBars).HasColumnName("age_bars").IsRequired();
+        entity.Property(value => value.TouchOrdinal).HasColumnName("touch_ordinal");
+        entity.Property(value => value.ContactMode).HasColumnName("contact_mode");
+        entity.Property(value => value.PenetrationStatus).HasColumnName("penetration_status").IsRequired();
+        entity.Property(value => value.PenetrationFraction).HasColumnName("penetration_fraction").HasPrecision(38, 18);
+        entity.Property(value => value.IsFtb).HasColumnName("is_ftb").IsRequired();
+        entity.HasOne(value => value.Zone)
+            .WithMany(zone => zone.Events)
+            .HasForeignKey(value => value.ZoneId)
+            .OnDelete(DeleteBehavior.Cascade)
+            .HasConstraintName("fk_zone_events_supply_demand_zones_zone_id");
+        entity.HasIndex(value => new { value.ZoneId, value.Kind, value.AvailableAtUtc })
+            .IsUnique()
+            .HasDatabaseName("ux_zone_events_identity");
+        entity.HasIndex(value => new { value.ZoneId, value.AvailableAtUtc })
+            .HasDatabaseName("ix_zone_events_timeline");
+    }
+
     private void RejectRawCandleMutations()
     {
         ChangeTracker.DetectChanges();
@@ -130,6 +259,12 @@ public sealed class TradingBotDbContext(DbContextOptions<TradingBotDbContext> op
         {
             throw new InvalidOperationException(
                 "Raw candles are immutable. Use an explicit provider-correction workflow when one is introduced.");
+        }
+
+        if (ChangeTracker.Entries<ZoneEventEntity>().Any(entry =>
+                entry.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Zone events are append-only.");
         }
     }
 }

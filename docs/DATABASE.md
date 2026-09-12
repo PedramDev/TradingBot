@@ -54,11 +54,32 @@ Indexes:
 
 Do not add TimescaleDB initially unless benchmark/operations justify it.
 
+## P4 derived zone tables
+
+### supply_demand_zones
+
+Mutable current snapshots of P3 candidates under P4 freshness analysis. The
+natural identity includes instrument, timeframe, provider, type, pattern,
+arrival/base/departure coordinates, bounds, creation/confirmation times,
+P1/P3/P4 versions, and all effective P1/P3 detector options. Snapshot
+fields include bounds, pattern timestamps, state, touch count, maximum typed
+penetration, freshness, age, and invalidation time.
+
+### zone_events
+
+Append-only Activated, FirstTouch, Retested, GapThrough, and Invalidated events.
+Identity is `(zone_id, kind, available_at_utc)`. EF rejects tracked mutation and
+a PostgreSQL trigger rejects UPDATE or DELETE bypasses. Event availability is
+the triggering candle close and includes touch/contact/penetration metadata.
+
+P4 persistence bulk-loads existing identities per result and never queries once
+per candle inside analysis. Replays update snapshots and insert only missing
+events, providing restart-safe idempotency.
+
 ## Derived/research tables (later phases)
 
 - swings
-- supply_demand_zones
-- zone_events
+- additional swing/zone relationship persistence if later required
 - gaps
 - liquidity_levels
 - liquidity_events

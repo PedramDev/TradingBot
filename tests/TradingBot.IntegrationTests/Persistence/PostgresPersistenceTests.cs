@@ -9,7 +9,7 @@ namespace TradingBot.IntegrationTests.Persistence;
 public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
 {
     [Fact]
-    public async Task Migration_CreatesOnlyP0SchemaWithRequiredIndexes()
+    public async Task Migration_CreatesCurrentSchemaWithRequiredIndexes()
     {
         await using var connection = new NpgsqlConnection(fixture.DatabaseConnectionString);
         await connection.OpenAsync(CancellationToken.None);
@@ -25,10 +25,12 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
             tables.Add(reader.GetString(0));
         }
 
-        Assert.Equal(3, tables.Count);
+        Assert.Equal(5, tables.Count);
         Assert.Contains("__EFMigrationsHistory", tables);
         Assert.Contains("candles", tables);
         Assert.Contains("instruments", tables);
+        Assert.Contains("zone_events", tables);
+        Assert.Contains("supply_demand_zones", tables);
         await reader.CloseAsync();
 
         const string indexSql =
@@ -44,6 +46,10 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
         Assert.Contains("ix_candles_instrument_timeframe_open_time", indexes);
         Assert.Contains("ux_candles_identity_provider", indexes);
         Assert.Contains("ux_instruments_identity", indexes);
+        Assert.Contains("ix_zone_events_timeline", indexes);
+        Assert.Contains("ix_supply_demand_zones_stream_confirmation", indexes);
+        Assert.Contains("ux_zone_events_identity", indexes);
+        Assert.Contains("ux_supply_demand_zones_identity_configuration", indexes);
     }
 
     [Fact]

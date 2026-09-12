@@ -106,10 +106,13 @@ Broken
 Invalidated
 Expired
 
-P3 represents zone lifecycle as immutable events and implements only Active and
-Invalidated. Touch/freshness-related states remain reserved for P4. Raw zone
-candidates are never destructively merged; overlap components and nesting are
-separate analytical relationships. P3 outputs are not persisted.
+P3 represents zone lifecycle as immutable events and implements Active and
+Invalidated. P4 adds Active, FirstTouch, Retested, and Invalidated freshness
+snapshots plus append-only Activated, FirstTouch, Retested, GapThrough, and
+Invalidated events. Touches are distinct armed return episodes, not intersecting
+candle counts. Raw zone candidates are never destructively merged; overlap
+components and nesting remain separate analytical relationships. P4 persists
+zone snapshots and events with full detector provenance.
 
 ## Gap
 

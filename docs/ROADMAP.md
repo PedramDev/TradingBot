@@ -58,7 +58,7 @@ Status: COMPLETE
 - nested zones
 
 ## P4 — FTB / Freshness
-Status: NOT STARTED
+Status: COMPLETE
 
 - touch semantics
 - first valid return
@@ -68,7 +68,7 @@ Status: NOT STARTED
 - persistence/restart correctness
 
 ## P5 — Gap / Imbalance
-Status: BLOCKED
+Status: NOT STARTED
 
 - detection
 - direction

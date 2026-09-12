@@ -73,12 +73,19 @@ Domain
   ↑
 Infrastructure (implements ports/interfaces)
 
+Analysis
+  ↑
+Infrastructure (derived-result persistence adapters only)
+
 Api / Worker
   -> composition root
   -> orchestrates modules
 ```
 
 Domain should not depend on EF Core, exchange SDKs, ASP.NET Core, or PostgreSQL details.
+Analysis remains pure and does not depend on Infrastructure. Infrastructure may
+reference immutable Analysis outputs when implementing a persistence adapter;
+EF entities and repositories must not leak back into Analysis.
 
 ## Module responsibilities
 

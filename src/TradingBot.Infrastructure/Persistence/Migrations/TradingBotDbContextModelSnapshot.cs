@@ -178,6 +178,239 @@ namespace TradingBot.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TradingBot.Infrastructure.Persistence.ZoneEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AgeBars")
+                        .HasColumnType("integer")
+                        .HasColumnName("age_bars");
+
+                    b.Property<DateTimeOffset>("ArrivalOpenTimeUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("arrival_open_time_utc");
+
+                    b.Property<int>("AtrPercentileLookback")
+                        .HasColumnType("integer")
+                        .HasColumnName("atr_percentile_lookback");
+
+                    b.Property<int>("AtrPeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("atr_period");
+
+                    b.Property<DateTimeOffset>("BaseEndOpenTimeUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("base_end_open_time_utc");
+
+                    b.Property<decimal>("BaseMaxBodyRange")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("numeric(38,18)")
+                        .HasColumnName("base_max_body_range");
+
+                    b.Property<decimal>("BaseMaxRangeAtr")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("numeric(38,18)")
+                        .HasColumnName("base_max_range_atr");
+
+                    b.Property<DateTimeOffset>("BaseStartOpenTimeUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("base_start_open_time_utc");
+
+                    b.Property<string>("CandleFeatureVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("candle_feature_version");
+
+                    b.Property<DateTimeOffset>("ConfirmedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at_utc");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset>("DepartureOpenTimeUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("departure_open_time_utc");
+
+                    b.Property<decimal>("Distal")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("numeric(38,18)")
+                        .HasColumnName("distal");
+
+                    b.Property<string>("FreshnessVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("freshness_version");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<DateTimeOffset?>("InvalidatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invalidated_at_utc");
+
+                    b.Property<bool>("IsFresh")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_fresh");
+
+                    b.Property<decimal>("LegMinBodyAtr")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("numeric(38,18)")
+                        .HasColumnName("leg_min_body_atr");
+
+                    b.Property<decimal?>("MaxPenetrationFraction")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("numeric(38,18)")
+                        .HasColumnName("max_penetration_fraction");
+
+                    b.Property<int>("MaxPenetrationStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_penetration_status");
+
+                    b.Property<int>("MaximumBaseCandles")
+                        .HasColumnType("integer")
+                        .HasColumnName("maximum_base_candles");
+
+                    b.Property<int>("Pattern")
+                        .HasColumnType("integer")
+                        .HasColumnName("pattern");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider");
+
+                    b.Property<decimal>("Proximal")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("numeric(38,18)")
+                        .HasColumnName("proximal");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer")
+                        .HasColumnName("state");
+
+                    b.Property<string>("SupplyDemandVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("supply_demand_version");
+
+                    b.Property<int>("TimeframeMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("timeframe_minutes");
+
+                    b.Property<int>("TouchCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("touch_count");
+
+                    b.Property<int>("ZoneType")
+                        .HasColumnType("integer")
+                        .HasColumnName("zone_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_zones");
+
+                    b.HasIndex("InstrumentId", "TimeframeMinutes", "Provider", "ConfirmedAtUtc")
+                        .HasDatabaseName("ix_supply_demand_zones_stream_confirmation");
+
+                    b.HasIndex("InstrumentId", "TimeframeMinutes", "Provider", "ZoneType", "Pattern", "ArrivalOpenTimeUtc", "BaseStartOpenTimeUtc", "BaseEndOpenTimeUtc", "DepartureOpenTimeUtc", "Proximal", "Distal", "CreatedAtUtc", "ConfirmedAtUtc", "CandleFeatureVersion", "SupplyDemandVersion", "FreshnessVersion", "AtrPeriod", "AtrPercentileLookback", "MaximumBaseCandles", "BaseMaxRangeAtr", "BaseMaxBodyRange", "LegMinBodyAtr")
+                        .IsUnique()
+                        .HasDatabaseName("ux_supply_demand_zones_identity_configuration");
+
+                    b.ToTable("supply_demand_zones", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_zones_bounds_nonnegative", "proximal >= 0 AND distal >= 0");
+
+                            t.HasCheckConstraint("ck_zones_penetration", "(max_penetration_status = 0 AND max_penetration_fraction BETWEEN 0 AND 1) OR (max_penetration_status <> 0 AND max_penetration_fraction IS NULL)");
+
+                            t.HasCheckConstraint("ck_zones_timeframe_positive", "timeframe_minutes > 0");
+
+                            t.HasCheckConstraint("ck_zones_touch_age_nonnegative", "touch_count >= 0 AND age_bars >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("TradingBot.Infrastructure.Persistence.ZoneEventEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AgeBars")
+                        .HasColumnType("integer")
+                        .HasColumnName("age_bars");
+
+                    b.Property<DateTimeOffset>("AvailableAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("available_at_utc");
+
+                    b.Property<int?>("ContactMode")
+                        .HasColumnType("integer")
+                        .HasColumnName("contact_mode");
+
+                    b.Property<bool>("IsFtb")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_ftb");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<decimal?>("PenetrationFraction")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("numeric(38,18)")
+                        .HasColumnName("penetration_fraction");
+
+                    b.Property<int>("PenetrationStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("penetration_status");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer")
+                        .HasColumnName("state");
+
+                    b.Property<int?>("TouchOrdinal")
+                        .HasColumnType("integer")
+                        .HasColumnName("touch_ordinal");
+
+                    b.Property<DateTimeOffset>("TriggerOpenTimeUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("trigger_open_time_utc");
+
+                    b.Property<long>("ZoneId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("zone_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_zone_events");
+
+                    b.HasIndex("ZoneId", "AvailableAtUtc")
+                        .HasDatabaseName("ix_zone_events_timeline");
+
+                    b.HasIndex("ZoneId", "Kind", "AvailableAtUtc")
+                        .IsUnique()
+                        .HasDatabaseName("ux_zone_events_identity");
+
+                    b.ToTable("zone_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_zone_events_age_nonnegative", "age_bars >= 0");
+
+                            t.HasCheckConstraint("ck_zone_events_penetration", "(penetration_status = 0 AND penetration_fraction BETWEEN 0 AND 1) OR (penetration_status <> 0 AND penetration_fraction IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("TradingBot.Infrastructure.Persistence.CandleEntity", b =>
                 {
                     b.HasOne("TradingBot.Infrastructure.Persistence.InstrumentEntity", "Instrument")
@@ -188,6 +421,35 @@ namespace TradingBot.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_candles_instruments_instrument_id");
 
                     b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("TradingBot.Infrastructure.Persistence.ZoneEntity", b =>
+                {
+                    b.HasOne("TradingBot.Infrastructure.Persistence.InstrumentEntity", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_zones_instruments_instrument_id");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("TradingBot.Infrastructure.Persistence.ZoneEventEntity", b =>
+                {
+                    b.HasOne("TradingBot.Infrastructure.Persistence.ZoneEntity", "Zone")
+                        .WithMany("Events")
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_zone_events_supply_demand_zones_zone_id");
+
+                    b.Navigation("Zone");
+                });
+
+            modelBuilder.Entity("TradingBot.Infrastructure.Persistence.ZoneEntity", b =>
+                {
+                    b.Navigation("Events");
                 });
 #pragma warning restore 612, 618
         }

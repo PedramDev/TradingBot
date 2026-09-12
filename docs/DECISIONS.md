@@ -226,6 +226,26 @@ Defaults are hypotheses requiring later backtesting. P3 intentionally emits no t
 
 ---
 
+## ADR-015 — P4 Return Episodes, Freshness, and Persistence
+Status: Accepted
+
+Decision:
+Treat an inclusive wick/body zone intersection as a touch only while the zone is armed from its favorable departure side. Exclude creation and departure candles, disarm after each touch, and require a later strict favorable-side close to re-arm. Mark only the first episode as FTB. Evaluate strict close invalidation before touch, and classify a prior-favorable-close/current-open-beyond-Distal transition as GapThrough rather than touch. Persist mutable zone snapshots and append-only events with P1/P3/P4 versions and effective detector options. Use natural identities for restart-safe replay and enforce event immutability in EF and PostgreSQL.
+
+Context:
+P4 required exact touch, first-return, freshness, penetration, age, and restart semantics. The repository intentionally left wick/body boundaries, continuous-contact counting, gap-through, creation-candle handling, and persistence mechanics undefined until this phase. The project owner authorized the proposed deterministic baseline by directing implementation to continue.
+
+Alternatives considered:
+Counting every intersecting candle, touch without favorable-side arming, body-only touch, treating gap-through as touch, same-candle touch plus invalidation, destructive event updates, and persistence identities that omit configuration.
+
+Reason:
+Episode counting prevents time spent inside a zone from masquerading as independent retests. Closed-candle availability and invalidation-first ordering are causal. Typed penetration preserves zero-width meaning. Version/configuration-aware idempotency makes replay after restart auditable without querying PostgreSQL in the candle loop.
+
+Consequences:
+An invalidated never-touched zone remains fresh by the exact touch-count definition but is not active. The re-arming candle cannot itself touch. P4 is single-timeframe and does not infer weakening, expiry, gap fill, approach quality, or higher-timeframe confluence. Infrastructure references Analysis only for the derived-result persistence adapter; Analysis remains independent of EF Core and PostgreSQL.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title
