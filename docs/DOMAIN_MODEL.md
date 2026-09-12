@@ -130,6 +130,13 @@ Fields:
 - State
 - DetectorVersion
 
+P5 defines Gap as a strict three-candle wick FVG, available only at the third
+candle close. It retains the three source candles, direction, bounds, raw and
+ATR-normalized size, monotonic fill fraction/percent, terminal event timestamp, and
+immutable Created/FillIncreased/Invalidated events. P5 outputs are analytical
+and are not persisted; persistence may be added only when a later phase requires
+restart or research storage for gaps.
+
 ## LiquidityLevel
 
 Fields:

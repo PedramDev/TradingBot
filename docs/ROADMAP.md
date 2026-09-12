@@ -68,7 +68,7 @@ Status: COMPLETE
 - persistence/restart correctness
 
 ## P5 — Gap / Imbalance
-Status: NOT STARTED
+Status: COMPLETE
 
 - detection
 - direction
@@ -77,7 +77,7 @@ Status: NOT STARTED
 - lifecycle
 
 ## P6 — Liquidity / Sweep
-Status: BLOCKED
+Status: NOT STARTED
 
 - swing liquidity
 - equal highs/lows

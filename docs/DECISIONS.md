@@ -246,6 +246,26 @@ An invalidated never-touched zone remains fresh by the exact touch-count definit
 
 ---
 
+## ADR-016 — P5 Three-Candle Wick Gap and Fill Lifecycle
+Status: Accepted
+
+Decision:
+Define a Bullish FVG by strict `Third.Low > First.High` and a Bearish FVG by strict `Third.High < First.Low`, available only at the third candle close. Use the separated wick boundaries, third-candle ATR, and an optional inclusive normalized-size threshold. Track later wick penetration as monotonic fill with Untouched, PartiallyFilled, HalfFilled, and FullyFilled states. A strict close beyond the far boundary produces terminal Invalidated; equality produces terminal FullyFilled. Emit a FillIncreased event before same-close Invalidated. Do not persist P5 outputs.
+
+Context:
+Gap/FVG geometry, equality, middle-candle requirements, ATR reference, fill, invalidation, and lifecycle were intentionally undefined before P5. The project owner explicitly approved this deterministic baseline.
+
+Alternatives considered:
+Body/close gaps, opening/session gaps, mandatory middle-candle displacement, middle-candle ATR, future confirmation, close-only fill, decreasing current-fill values, equality invalidation, and P5 persistence.
+
+Reason:
+Strict wick separation is minimal, auditable, and available without future data at the third close. Monotonic fill records maximum mitigation rather than oscillating current position. Separate P8 displacement avoids silently conflating correlated concepts. Typed ATR availability preserves warmup and zero-volatility meaning.
+
+Consequences:
+The middle candle may have any direction or shape. A positive normalized threshold suppresses candidates during ATR warmup or zero ATR. Consecutive triplets may create overlapping independent gaps. FullyFilled and Invalidated gaps stop evolving. P4 GapThrough and opening/session gaps remain distinct concepts. P5 has no database schema change.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

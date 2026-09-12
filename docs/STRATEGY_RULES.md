@@ -105,18 +105,22 @@ P4 definition version: `P4.FTB_FRESHNESS.V1`.
 - Events are ordered by availability close, zone ID, and event kind. P4 does not infer higher-timeframe interaction, expiry, weakening, approach quality, fill, or gap lifecycle.
 - Zone snapshots and append-only events are persisted with P1/P3/P4 versions and effective detector configuration.
 
-## Gap / Imbalance — UNDEFINED until P5
+## Gap / Imbalance — DEFINED
 
-Need exact definition.
-Do not assume a specific FVG implementation without documenting it.
+P5 definition version: `P5.GAP_IMBALANCE.V1`.
 
-Store:
-- bounds
-- direction
-- size
-- ATR-normalized size
-- fill percentage
-- lifecycle
+- P5 detects only three-candle wick FVGs at the third candle close.
+- Bullish iff `Third.Low > First.High`; bounds are `[First.High, Third.Low]`.
+- Bearish iff `Third.High < First.Low`; bounds are `[Third.High, First.Low]`.
+- Equality is not a gap. The middle candle has no P5 direction/displacement requirement.
+- Created, Confirmed, and Available timestamps are all the third candle close.
+- Size is UpperBound minus LowerBound. Size/ATR uses only third-candle ATR and preserves InsufficientHistory/ZeroDenominator states.
+- Default minimum Size/ATR is zero; a positive threshold requires an Available value and comparison is inclusive.
+- Fill begins on the next candle and uses wick penetration, clamped to `[0,1]`, as a monotonic maximum.
+- States are Untouched at 0, PartiallyFilled in `(0,0.5)`, HalfFilled in `[0.5,1)`, and FullyFilled at 1.
+- Bullish invalidation is a strict close below LowerBound; Bearish is a strict close above UpperBound. Equality fully fills without invalidating.
+- A same-close strict invalidation emits 100% FillIncreased then Invalidated; FullyFilled and Invalidated are terminal.
+- Consecutive triplets are independent. Opening/session gaps, P4 GapThrough, P8 displacement, MTF, scoring, and persistence are outside P5.
 
 ## Node — UNDEFINED / RESEARCH FEATURE
 
