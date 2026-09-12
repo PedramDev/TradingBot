@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Research.Contracts;
+using Research.Domain.Backtesting;
 using Research.Domain.Metrics;
 using Research.Domain.Pivots;
 using Research.Domain.Runs;
@@ -46,6 +47,22 @@ public sealed class EfBacktestResultStoreTests
         await Assert.ThrowsAsync<ArgumentException>(() =>
             new EfBacktestResultStore(context).SaveAsync(
                 new BacktestResult(run, [], [], [outcome], incorrectMetrics),
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SaveAsync_WhenOutcomeHasNoAuditableTrade_RejectsBeforeConnecting()
+    {
+        await using var context = CreateContext();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = CreateRun(start);
+        var outcome = new TradeOutcome(Guid.NewGuid(), 1m, 1.5m, 0.2m, start, start.AddHours(1));
+        var metrics = new PerformanceMetrics(
+            1, 1m, 1m, 0m, 1m, null, 0m, 0, 1m, null, 1.5m, 0.2m, TimeSpan.FromHours(1));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new EfBacktestResultStore(context).SaveAsync(
+                new BacktestResult(run, [], [], [outcome], metrics),
                 CancellationToken.None));
     }
 
@@ -114,6 +131,9 @@ public sealed class EfBacktestResultStoreTests
         IdempotencyKey = Guid.NewGuid().ToString("N"),
         CanonicalConfigurationJson = "{}",
         ConfigurationHash = new string('a', 64),
-        ConfigurationHashAlgorithm = "SHA-256"
+        ConfigurationHashAlgorithm = "SHA-256",
+        ExecutionModelVersion = "execution-v1",
+        ExecutionCostModelJson = "{}",
+        AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
     };
 }

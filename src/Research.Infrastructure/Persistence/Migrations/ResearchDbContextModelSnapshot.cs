@@ -95,6 +95,10 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AmbiguityPolicy")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("CanonicalConfigurationJson")
                         .HasColumnType("jsonb");
 
@@ -116,6 +120,13 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ExecutionCostModelJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("ExecutionModelVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid?>("ExperimentId")
                         .HasColumnType("uuid");
@@ -200,7 +211,11 @@ namespace Research.Infrastructure.Persistence.Migrations
 
                     b.ToTable("backtest_runs", "research", t =>
                         {
+                            t.HasCheckConstraint("CK_backtest_runs_ambiguity_policy", "\"AmbiguityPolicy\" IS NULL OR \"AmbiguityPolicy\" IN ('StopFirst', 'TargetFirst')");
+
                             t.HasCheckConstraint("CK_backtest_runs_completion", "\"CompletedAtUtc\" IS NULL OR \"CompletedAtUtc\" >= \"StartedAtUtc\"");
+
+                            t.HasCheckConstraint("CK_backtest_runs_execution_model_all_or_none", "(\"ExecutionModelVersion\" IS NULL AND \"ExecutionCostModelJson\" IS NULL AND \"AmbiguityPolicy\" IS NULL) OR (\"ExecutionModelVersion\" IS NOT NULL AND \"ExecutionCostModelJson\" IS NOT NULL AND \"AmbiguityPolicy\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_backtest_runs_range", "\"ToUtc\" > \"FromUtc\"");
 
@@ -216,6 +231,14 @@ namespace Research.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TradeId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AmbiguityPolicy")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("AmbiguityResolution")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<decimal>("CommissionCost")
                         .HasPrecision(28, 12)
                         .HasColumnType("numeric(28,12)");
@@ -225,9 +248,23 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<int?>("EntryExpiryBars")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("EntryOrderType")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<decimal>("EntryPrice")
                         .HasPrecision(28, 12)
                         .HasColumnType("numeric(28,12)");
+
+                    b.Property<decimal?>("EntryReferencePrice")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<long?>("EntrySequence")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTimeOffset>("EntryTimeUtc")
                         .HasColumnType("timestamp with time zone");
@@ -236,12 +273,26 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .HasPrecision(28, 12)
                         .HasColumnType("numeric(28,12)");
 
+                    b.Property<string>("ExitReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<decimal?>("ExitReferencePrice")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<long?>("ExitSequence")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset>("ExitTimeUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal>("GrossPnl")
                         .HasPrecision(28, 12)
                         .HasColumnType("numeric(28,12)");
+
+                    b.Property<int?>("HoldingBars")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("MaeR")
                         .HasPrecision(28, 12)
@@ -263,6 +314,10 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<decimal?>("RequestedLimitPrice")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
                     b.Property<decimal>("ResultR")
                         .HasPrecision(28, 12)
                         .HasColumnType("numeric(28,12)");
@@ -270,6 +325,12 @@ namespace Research.Infrastructure.Persistence.Migrations
                     b.Property<string>("Session")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<long?>("SignalSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("SignalTimeUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal>("SlippageCost")
                         .HasPrecision(28, 12)
@@ -303,9 +364,21 @@ namespace Research.Infrastructure.Persistence.Migrations
 
                     b.HasKey("RunId", "TradeId");
 
+                    b.HasIndex("RunId", "EntrySequence", "ExitSequence");
+
                     b.ToTable("backtest_trades", "research", t =>
                         {
                             t.HasCheckConstraint("CK_backtest_trades_costs", "\"SpreadCost\" >= 0 AND \"CommissionCost\" >= 0 AND \"SlippageCost\" >= 0 AND \"SwapCost\" >= 0");
+
+                            t.HasCheckConstraint("CK_backtest_trades_execution_enums", "\"EntryOrderType\" IS NULL OR (\"Direction\" IN ('Long', 'Short') AND \"EntryOrderType\" IN ('MarketNextOpen', 'Limit') AND \"ExitReason\" IN ('Stop', 'Target', 'EndOfData') AND \"AmbiguityPolicy\" IN ('StopFirst', 'TargetFirst') AND \"AmbiguityResolution\" IN ('None', 'Stop', 'Target'))");
+
+                            t.HasCheckConstraint("CK_backtest_trades_execution_evidence_all_or_none", "(\"SignalSequence\" IS NULL AND \"SignalTimeUtc\" IS NULL AND \"EntrySequence\" IS NULL AND \"ExitSequence\" IS NULL AND \"EntryReferencePrice\" IS NULL AND \"ExitReferencePrice\" IS NULL AND \"EntryOrderType\" IS NULL AND \"EntryExpiryBars\" IS NULL AND \"ExitReason\" IS NULL AND \"AmbiguityPolicy\" IS NULL AND \"AmbiguityResolution\" IS NULL AND \"HoldingBars\" IS NULL) OR (\"SignalSequence\" IS NOT NULL AND \"SignalTimeUtc\" IS NOT NULL AND \"EntrySequence\" IS NOT NULL AND \"ExitSequence\" IS NOT NULL AND \"EntryReferencePrice\" IS NOT NULL AND \"ExitReferencePrice\" IS NOT NULL AND \"EntryOrderType\" IS NOT NULL AND \"EntryExpiryBars\" IS NOT NULL AND \"ExitReason\" IS NOT NULL AND \"AmbiguityPolicy\" IS NOT NULL AND \"AmbiguityResolution\" IS NOT NULL AND \"HoldingBars\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_backtest_trades_execution_prices", "\"EntryReferencePrice\" IS NULL OR (\"EntryReferencePrice\" > 0 AND \"ExitReferencePrice\" > 0)");
+
+                            t.HasCheckConstraint("CK_backtest_trades_execution_sequence", "\"SignalSequence\" IS NULL OR (\"SignalSequence\" >= 0 AND \"EntrySequence\" > \"SignalSequence\" AND \"ExitSequence\" >= \"EntrySequence\" AND \"EntryExpiryBars\" > 0 AND \"HoldingBars\" > 0)");
+
+                            t.HasCheckConstraint("CK_backtest_trades_limit_order", "\"EntryOrderType\" IS NULL OR (\"EntryOrderType\" = 'MarketNextOpen' AND \"RequestedLimitPrice\" IS NULL) OR (\"EntryOrderType\" = 'Limit' AND \"RequestedLimitPrice\" > 0 AND ((\"Direction\" = 'Long' AND \"EntryReferencePrice\" <= \"RequestedLimitPrice\") OR (\"Direction\" = 'Short' AND \"EntryReferencePrice\" >= \"RequestedLimitPrice\")))");
 
                             t.HasCheckConstraint("CK_backtest_trades_positive", "\"EntryPrice\" > 0 AND \"ExitPrice\" > 0 AND \"Quantity\" > 0");
 
@@ -784,8 +857,10 @@ namespace Research.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.TradeOutcomeEntity", b =>
                 {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("TradeId")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("EntryTimeUtc")
@@ -806,10 +881,7 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .HasPrecision(28, 12)
                         .HasColumnType("numeric(28,12)");
 
-                    b.Property<Guid>("RunId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("TradeId");
+                    b.HasKey("RunId", "TradeId");
 
                     b.HasIndex("RunId", "ExitTimeUtc");
 
@@ -981,6 +1053,12 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.BacktestTradeEntity", null)
+                        .WithOne()
+                        .HasForeignKey("Research.Infrastructure.Persistence.Entities.TradeOutcomeEntity", "RunId", "TradeId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

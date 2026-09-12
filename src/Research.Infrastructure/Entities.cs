@@ -1,4 +1,5 @@
 using Research.Domain.Foundation;
+using Research.Domain.Backtesting;
 using Research.Domain.Metrics;
 using Research.Domain.Pivots;
 using Research.Domain.Runs;
@@ -48,6 +49,9 @@ public sealed class BacktestRunEntity
     public bool LiveEligible { get; set; }
     public string? FailureCode { get; set; }
     public string? FailureDetail { get; set; }
+    public string? ExecutionModelVersion { get; set; }
+    public string? ExecutionCostModelJson { get; set; }
+    public IntrabarAmbiguityPolicy? AmbiguityPolicy { get; set; }
 }
 
 public sealed class PivotEventEntity
@@ -193,6 +197,19 @@ public sealed class BacktestTradeEntity
     public decimal? TargetPrice { get; set; }
     public string? Session { get; set; }
     public string? Regime { get; set; }
+    public long? SignalSequence { get; set; }
+    public DateTimeOffset? SignalTimeUtc { get; set; }
+    public long? EntrySequence { get; set; }
+    public long? ExitSequence { get; set; }
+    public decimal? EntryReferencePrice { get; set; }
+    public decimal? ExitReferencePrice { get; set; }
+    public EntryOrderType? EntryOrderType { get; set; }
+    public decimal? RequestedLimitPrice { get; set; }
+    public int? EntryExpiryBars { get; set; }
+    public TradeExitReason? ExitReason { get; set; }
+    public IntrabarAmbiguityPolicy? AmbiguityPolicy { get; set; }
+    public AmbiguityResolution? AmbiguityResolution { get; set; }
+    public int? HoldingBars { get; set; }
 }
 
 public sealed class MetricValueEntity

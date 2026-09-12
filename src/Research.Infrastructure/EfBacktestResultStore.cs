@@ -56,7 +56,10 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             LifecycleStatus = result.Run.LifecycleStatus,
             LiveEligible = result.Run.LiveEligible,
             FailureCode = result.Run.FailureCode,
-            FailureDetail = result.Run.FailureDetail
+            FailureDetail = result.Run.FailureDetail,
+            ExecutionModelVersion = result.Run.ExecutionModelVersion,
+            ExecutionCostModelJson = result.Run.ExecutionCostModelJson,
+            AmbiguityPolicy = result.Run.AmbiguityPolicy
         };
         dbContext.BacktestRuns.Add(runEntity);
 
@@ -116,7 +119,20 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             StopPrice = trade.StopPrice,
             TargetPrice = trade.TargetPrice,
             Session = trade.Session,
-            Regime = trade.Regime
+            Regime = trade.Regime,
+            SignalSequence = trade.SignalSequence,
+            SignalTimeUtc = trade.SignalTimeUtc,
+            EntrySequence = trade.EntrySequence,
+            ExitSequence = trade.ExitSequence,
+            EntryReferencePrice = trade.EntryReferencePrice,
+            ExitReferencePrice = trade.ExitReferencePrice,
+            EntryOrderType = trade.EntryOrderType,
+            RequestedLimitPrice = trade.RequestedLimitPrice,
+            EntryExpiryBars = trade.EntryExpiryBars,
+            ExitReason = trade.ExitReason,
+            AmbiguityPolicy = trade.AmbiguityPolicy,
+            AmbiguityResolution = trade.AmbiguityResolution,
+            HoldingBars = trade.HoldingBars
         }));
 
         dbContext.MetricValues.AddRange(result.MetricValues.Select(metric => new MetricValueEntity
@@ -172,6 +188,10 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             run.StrategyVersionId == Guid.Empty ||
             run.DatasetDefinitionId == Guid.Empty ||
             string.IsNullOrWhiteSpace(run.IdempotencyKey) ||
+            string.IsNullOrWhiteSpace(run.CanonicalConfigurationJson) ||
+            string.IsNullOrWhiteSpace(run.ExecutionModelVersion) ||
+            string.IsNullOrWhiteSpace(run.ExecutionCostModelJson) ||
+            !Enum.IsDefined(run.AmbiguityPolicy) ||
             run.ConfigurationHash.Length != 64)
         {
             throw new ArgumentException("Terminal failure metadata is invalid.", nameof(run));
@@ -221,7 +241,10 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             LifecycleStatus = run.LifecycleStatus,
             LiveEligible = run.LiveEligible,
             FailureCode = run.FailureCode,
-            FailureDetail = run.FailureDetail
+            FailureDetail = run.FailureDetail,
+            ExecutionModelVersion = run.ExecutionModelVersion,
+            ExecutionCostModelJson = run.ExecutionCostModelJson,
+            AmbiguityPolicy = run.AmbiguityPolicy
         });
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -251,6 +274,9 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             string.IsNullOrWhiteSpace(run.ParametersJson) ||
             string.IsNullOrWhiteSpace(run.IdempotencyKey) ||
             string.IsNullOrWhiteSpace(run.CanonicalConfigurationJson) ||
+            string.IsNullOrWhiteSpace(run.ExecutionModelVersion) ||
+            string.IsNullOrWhiteSpace(run.ExecutionCostModelJson) ||
+            !Enum.IsDefined(run.AmbiguityPolicy) ||
             run.ConfigurationHash.Length != 64 ||
             run.ConfigurationHashAlgorithm != "SHA-256" ||
             run.Status != BacktestRunStatus.Completed ||
@@ -311,14 +337,50 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             }
         }
 
+        if (result.Outcomes.Select(outcome => outcome.TradeId).Distinct().Count() != result.Outcomes.Count ||
+            result.Outcomes.Count != result.Trades.Count)
+        {
+            throw new ArgumentException(
+                "Each trade outcome must have exactly one auditable trade record.", nameof(result));
+        }
+
+        var outcomesByTradeId = result.Outcomes.ToDictionary(outcome => outcome.TradeId);
+
         if (result.Trades.Select(trade => trade.TradeId).Distinct().Count() != result.Trades.Count ||
             result.Trades.Any(trade =>
+                !outcomesByTradeId.TryGetValue(trade.TradeId, out var outcome) ||
+                outcome.ResultR != trade.ResultR ||
+                outcome.MfeR != trade.MfeR ||
+                outcome.MaeR != trade.MaeR ||
+                outcome.EntryTimeUtc != trade.EntryTimeUtc ||
+                outcome.ExitTimeUtc != trade.ExitTimeUtc ||
                 trade.RunId != run.RunId ||
                 trade.Symbol != run.Symbol ||
                 trade.Timeframe != run.Timeframe ||
                 trade.EntryTimeUtc.Offset != TimeSpan.Zero ||
                 trade.ExitTimeUtc.Offset != TimeSpan.Zero ||
                 trade.ExitTimeUtc <= trade.EntryTimeUtc ||
+                trade.SignalTimeUtc.Offset != TimeSpan.Zero ||
+                trade.SignalTimeUtc > trade.EntryTimeUtc ||
+                trade.EntrySequence <= trade.SignalSequence ||
+                trade.ExitSequence < trade.EntrySequence ||
+                trade.EntryReferencePrice <= 0m ||
+                trade.ExitReferencePrice <= 0m ||
+                trade.EntryExpiryBars <= 0 ||
+                trade.HoldingBars <= 0 ||
+                !Enum.IsDefined(trade.Direction) ||
+                !Enum.IsDefined(trade.EntryOrderType) ||
+                !Enum.IsDefined(trade.ExitReason) ||
+                !Enum.IsDefined(trade.AmbiguityPolicy) ||
+                !Enum.IsDefined(trade.AmbiguityResolution) ||
+                (trade.EntryOrderType == Research.Domain.Backtesting.EntryOrderType.MarketNextOpen &&
+                 trade.RequestedLimitPrice is not null) ||
+                (trade.EntryOrderType == Research.Domain.Backtesting.EntryOrderType.Limit &&
+                 (trade.RequestedLimitPrice is null ||
+                  (trade.Direction == Research.Domain.Metrics.TradeDirection.Long &&
+                   trade.EntryReferencePrice > trade.RequestedLimitPrice) ||
+                  (trade.Direction == Research.Domain.Metrics.TradeDirection.Short &&
+                   trade.EntryReferencePrice < trade.RequestedLimitPrice))) ||
                 trade.NetPnl != trade.GrossPnl - trade.TotalCost))
         {
             throw new ArgumentException("Backtest trade metadata is inconsistent with its run.", nameof(result));

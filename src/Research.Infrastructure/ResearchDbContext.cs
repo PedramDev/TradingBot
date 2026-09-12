@@ -55,6 +55,8 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
                 table.HasCheckConstraint("CK_backtest_runs_range", "\"ToUtc\" > \"FromUtc\"");
                 table.HasCheckConstraint("CK_backtest_runs_completion", "\"CompletedAtUtc\" IS NULL OR \"CompletedAtUtc\" >= \"StartedAtUtc\"");
                 table.HasCheckConstraint("CK_backtest_runs_research_only", "\"LifecycleStatus\" = 'Research' AND \"LiveEligible\" = FALSE");
+                table.HasCheckConstraint("CK_backtest_runs_execution_model_all_or_none", "(\"ExecutionModelVersion\" IS NULL AND \"ExecutionCostModelJson\" IS NULL AND \"AmbiguityPolicy\" IS NULL) OR (\"ExecutionModelVersion\" IS NOT NULL AND \"ExecutionCostModelJson\" IS NOT NULL AND \"AmbiguityPolicy\" IS NOT NULL)");
+                table.HasCheckConstraint("CK_backtest_runs_ambiguity_policy", "\"AmbiguityPolicy\" IS NULL OR \"AmbiguityPolicy\" IN ('StopFirst', 'TargetFirst')");
             });
             entity.HasKey(run => run.RunId);
             entity.Property(run => run.IdempotencyKey).HasMaxLength(128);
@@ -77,6 +79,9 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
             entity.Property(run => run.LifecycleStatus).HasMaxLength(32);
             entity.Property(run => run.FailureCode).HasMaxLength(64);
             entity.Property(run => run.FailureDetail).HasMaxLength(2048);
+            entity.Property(run => run.ExecutionModelVersion).HasMaxLength(64);
+            entity.Property(run => run.ExecutionCostModelJson).HasColumnType("jsonb");
+            entity.Property(run => run.AmbiguityPolicy).HasConversion<string>().HasMaxLength(32);
             entity.HasIndex(run => run.IdempotencyKey).IsUnique();
             entity.HasIndex(run => run.ConfigurationHash);
             entity.HasIndex(run => new { run.StrategyCode, run.RulesetVersion, run.StartedAtUtc });
@@ -112,11 +117,14 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
                 table.HasCheckConstraint("CK_trade_outcomes_time", "\"ExitTimeUtc\" > \"EntryTimeUtc\"");
                 table.HasCheckConstraint("CK_trade_outcomes_excursions", "\"MfeR\" >= 0 AND \"MaeR\" >= 0");
             });
-            entity.HasKey(outcome => outcome.TradeId);
+            entity.HasKey(outcome => new { outcome.RunId, outcome.TradeId });
             entity.Property(outcome => outcome.ResultR).HasPrecision(28, 12);
             entity.Property(outcome => outcome.MfeR).HasPrecision(28, 12);
             entity.Property(outcome => outcome.MaeR).HasPrecision(28, 12);
             entity.HasOne<BacktestRunEntity>().WithMany().HasForeignKey(outcome => outcome.RunId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<BacktestTradeEntity>().WithOne()
+                .HasForeignKey<TradeOutcomeEntity>(outcome => new { outcome.RunId, outcome.TradeId })
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(outcome => new { outcome.RunId, outcome.ExitTimeUtc });
         });
 
@@ -230,11 +238,20 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
                 table.HasCheckConstraint("CK_backtest_trades_time", "\"ExitTimeUtc\" > \"EntryTimeUtc\"");
                 table.HasCheckConstraint("CK_backtest_trades_positive", "\"EntryPrice\" > 0 AND \"ExitPrice\" > 0 AND \"Quantity\" > 0");
                 table.HasCheckConstraint("CK_backtest_trades_costs", "\"SpreadCost\" >= 0 AND \"CommissionCost\" >= 0 AND \"SlippageCost\" >= 0 AND \"SwapCost\" >= 0");
+                table.HasCheckConstraint("CK_backtest_trades_execution_evidence_all_or_none", "(\"SignalSequence\" IS NULL AND \"SignalTimeUtc\" IS NULL AND \"EntrySequence\" IS NULL AND \"ExitSequence\" IS NULL AND \"EntryReferencePrice\" IS NULL AND \"ExitReferencePrice\" IS NULL AND \"EntryOrderType\" IS NULL AND \"EntryExpiryBars\" IS NULL AND \"ExitReason\" IS NULL AND \"AmbiguityPolicy\" IS NULL AND \"AmbiguityResolution\" IS NULL AND \"HoldingBars\" IS NULL) OR (\"SignalSequence\" IS NOT NULL AND \"SignalTimeUtc\" IS NOT NULL AND \"EntrySequence\" IS NOT NULL AND \"ExitSequence\" IS NOT NULL AND \"EntryReferencePrice\" IS NOT NULL AND \"ExitReferencePrice\" IS NOT NULL AND \"EntryOrderType\" IS NOT NULL AND \"EntryExpiryBars\" IS NOT NULL AND \"ExitReason\" IS NOT NULL AND \"AmbiguityPolicy\" IS NOT NULL AND \"AmbiguityResolution\" IS NOT NULL AND \"HoldingBars\" IS NOT NULL)");
+                table.HasCheckConstraint("CK_backtest_trades_execution_sequence", "\"SignalSequence\" IS NULL OR (\"SignalSequence\" >= 0 AND \"EntrySequence\" > \"SignalSequence\" AND \"ExitSequence\" >= \"EntrySequence\" AND \"EntryExpiryBars\" > 0 AND \"HoldingBars\" > 0)");
+                table.HasCheckConstraint("CK_backtest_trades_execution_prices", "\"EntryReferencePrice\" IS NULL OR (\"EntryReferencePrice\" > 0 AND \"ExitReferencePrice\" > 0)");
+                table.HasCheckConstraint("CK_backtest_trades_execution_enums", "\"EntryOrderType\" IS NULL OR (\"Direction\" IN ('Long', 'Short') AND \"EntryOrderType\" IN ('MarketNextOpen', 'Limit') AND \"ExitReason\" IN ('Stop', 'Target', 'EndOfData') AND \"AmbiguityPolicy\" IN ('StopFirst', 'TargetFirst') AND \"AmbiguityResolution\" IN ('None', 'Stop', 'Target'))");
+                table.HasCheckConstraint("CK_backtest_trades_limit_order", "\"EntryOrderType\" IS NULL OR (\"EntryOrderType\" = 'MarketNextOpen' AND \"RequestedLimitPrice\" IS NULL) OR (\"EntryOrderType\" = 'Limit' AND \"RequestedLimitPrice\" > 0 AND ((\"Direction\" = 'Long' AND \"EntryReferencePrice\" <= \"RequestedLimitPrice\") OR (\"Direction\" = 'Short' AND \"EntryReferencePrice\" >= \"RequestedLimitPrice\")))");
             });
             entity.HasKey(item => new { item.RunId, item.TradeId });
             entity.Property(item => item.Symbol).HasMaxLength(64);
             entity.Property(item => item.Timeframe).HasMaxLength(16);
             entity.Property(item => item.Direction).HasConversion<string>().HasMaxLength(16);
+            entity.Property(item => item.EntryOrderType).HasConversion<string>().HasMaxLength(32);
+            entity.Property(item => item.ExitReason).HasConversion<string>().HasMaxLength(32);
+            entity.Property(item => item.AmbiguityPolicy).HasConversion<string>().HasMaxLength(32);
+            entity.Property(item => item.AmbiguityResolution).HasConversion<string>().HasMaxLength(32);
             entity.Property(item => item.Session).HasMaxLength(64);
             entity.Property(item => item.Regime).HasMaxLength(64);
             foreach (var property in typeof(BacktestTradeEntity).GetProperties()
@@ -243,6 +260,7 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
                 entity.Property(property.Name).HasPrecision(28, 12);
             }
 
+            entity.HasIndex(item => new { item.RunId, item.EntrySequence, item.ExitSequence });
             entity.HasOne<BacktestRunEntity>().WithMany().HasForeignKey(item => item.RunId).OnDelete(DeleteBehavior.Restrict);
         });
 

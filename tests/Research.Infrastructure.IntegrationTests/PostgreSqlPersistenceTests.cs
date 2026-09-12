@@ -1,8 +1,10 @@
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Research.Contracts;
+using Research.Domain.Backtesting;
 using Research.Domain.Foundation;
 using Research.Domain.Metrics;
 using Research.Domain.Pivots;
@@ -35,6 +37,7 @@ public sealed class PostgreSqlPersistenceTests
             new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
         var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var runId = Guid.NewGuid();
+        var orphanedOutcomeId = Guid.NewGuid();
         const string parametersJson = "{}";
 
         await using var context = new ResearchDbContext(options);
@@ -50,6 +53,12 @@ public sealed class PostgreSqlPersistenceTests
                 {parametersJson}::jsonb, {"BTCUSDT"}, {"M15"}, {start}, {start.AddHours(1)}, {start},
                 NULL, {"Running"}, NULL, {"Research"}, FALSE)
             """);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.trade_outcomes
+                ("TradeId", "RunId", "ResultR", "MfeR", "MaeR", "EntryTimeUtc", "ExitTimeUtc")
+            VALUES
+                ({orphanedOutcomeId}, {runId}, {1m}, {1.5m}, {0.2m}, {start.AddMinutes(15)}, {start.AddMinutes(30)})
+            """);
 
         await migrator.MigrateAsync();
 
@@ -60,6 +69,23 @@ public sealed class PostgreSqlPersistenceTests
         Assert.Null(legacy.IdempotencyKey);
         Assert.Null(legacy.CanonicalConfigurationJson);
         Assert.Null(legacy.ConfigurationHash);
+        Assert.Equal(1, await context.TradeOutcomes.CountAsync(
+            item => item.TradeId == orphanedOutcomeId, CancellationToken.None));
+        await using (var constraintCommand = context.Database.GetDbConnection().CreateCommand())
+        {
+            constraintCommand.CommandText = """
+                SELECT convalidated
+                FROM pg_constraint
+                WHERE conname = 'FK_trade_outcomes_backtest_trades_RunId_TradeId'
+                  AND conrelid = 'research.trade_outcomes'::regclass;
+                """;
+            if (constraintCommand.Connection!.State != System.Data.ConnectionState.Open)
+            {
+                await constraintCommand.Connection.OpenAsync(CancellationToken.None);
+            }
+
+            Assert.False((bool)(await constraintCommand.ExecuteScalarAsync(CancellationToken.None))!);
+        }
         await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE research.backtest_runs SET \"ExperimentId\" = {Guid.NewGuid()} WHERE \"RunId\" = {runId}"));
         context.PivotEvents.Add(new PivotEventEntity
@@ -110,7 +136,10 @@ public sealed class PostgreSqlPersistenceTests
             ConfigurationHash = new string('1', 64),
             ConfigurationHashAlgorithm = "SHA-256",
             FailureCode = "ExecutionFailure",
-            FailureDetail = "Research execution failed before completion."
+            FailureDetail = "Research execution failed before completion.",
+            ExecutionModelVersion = "execution-v1",
+            ExecutionCostModelJson = "{}",
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
         };
         await SaveFoundationAsync(options, failedRun, start);
         await using var persistence = new ResearchDbContext(options);
@@ -142,7 +171,10 @@ public sealed class PostgreSqlPersistenceTests
             IdempotencyKey = "concurrent-identical",
             CanonicalConfigurationJson = "{}",
             ConfigurationHash = new string('e', 64),
-            ConfigurationHashAlgorithm = "SHA-256"
+            ConfigurationHashAlgorithm = "SHA-256",
+            ExecutionModelVersion = "execution-v1",
+            ExecutionCostModelJson = "{}",
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
         };
         await SaveFoundationAsync(options, run, start);
         var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
@@ -183,7 +215,10 @@ public sealed class PostgreSqlPersistenceTests
             IdempotencyKey = "concurrent-conflict",
             CanonicalConfigurationJson = "{}",
             ConfigurationHash = new string('f', 64),
-            ConfigurationHashAlgorithm = "SHA-256"
+            ConfigurationHashAlgorithm = "SHA-256",
+            ExecutionModelVersion = "execution-v1",
+            ExecutionCostModelJson = "{}",
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
         };
         var secondRun = firstRun with { RunId = Guid.NewGuid() };
         await SaveFoundationAsync(options, firstRun, start);
@@ -268,21 +303,42 @@ public sealed class PostgreSqlPersistenceTests
             IdempotencyKey = "native-run-1",
             CanonicalConfigurationJson = "{\"LeftWindow\":3}",
             ConfigurationHash = new string('a', 64),
-            ConfigurationHashAlgorithm = "SHA-256"
+            ConfigurationHashAlgorithm = "SHA-256",
+            ExecutionModelVersion = "execution-v1",
+            ExecutionCostModelJson = "{\"SpreadPerUnit\":0}",
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
         };
         await SaveFoundationAsync(options, run, start);
         var pivot = new PivotEvent(
             pivotId, "JT-PIVOT-001", 1, "BTCUSDT", "M15", PivotKind.High, PivotLevel.Minor,
             1, 2, start.AddMinutes(15), start.AddMinutes(30), 11m, null, null);
-        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
+        var metrics = new PerformanceMetrics(
+            1, 1m, 2m, 0m, 2m, null, 0m, 0, 0.25m, null, 2m, 0m, TimeSpan.FromMinutes(15));
         var trade = new BacktestTrade(
             Guid.NewGuid(), run.RunId, "BTCUSDT", "M15", TradeDirection.Long,
-            start.AddMinutes(15), start.AddMinutes(30), 10m, 10m, 1m, 0m, 0m,
-            0m, 0m, 0m, 0m, 0m, 0m, 0m, 9m, 11m, "Asia", "Unknown");
+            start.AddMinutes(15), start.AddMinutes(30), 10m, 12m, 1m, 2m, 2m,
+            0m, 0m, 0m, 0m, 2m, 2m, 0m, 9m, 11m, "Asia", "Unknown")
+        {
+            SignalSequence = 0,
+            SignalTimeUtc = start.AddMinutes(15),
+            EntrySequence = 1,
+            ExitSequence = 1,
+            EntryReferencePrice = 10m,
+            ExitReferencePrice = 12m,
+            EntryOrderType = EntryOrderType.MarketNextOpen,
+            RequestedLimitPrice = null,
+            EntryExpiryBars = 1,
+            ExitReason = TradeExitReason.EndOfData,
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst,
+            AmbiguityResolution = AmbiguityResolution.None,
+            HoldingBars = 1
+        };
         var metricValue = new BacktestMetric(
             Guid.NewGuid(), run.RunId, "1", "TradeCount", 1m, "count", MetricScope.Overall,
             null, null, null, null, null, run.CompletedAtUtc!.Value);
-        var firstResult = new BacktestResult(run, [pivot], [], [], metrics)
+        var outcome = new TradeOutcome(
+            trade.TradeId, trade.ResultR, trade.MfeR, trade.MaeR, trade.EntryTimeUtc, trade.ExitTimeUtc);
+        var firstResult = new BacktestResult(run, [pivot], [], [outcome], metrics)
         {
             Trades = [trade],
             MetricValues = [metricValue]
@@ -305,9 +361,12 @@ public sealed class PostgreSqlPersistenceTests
         await using (var context = new ResearchDbContext(options))
         {
             var secondRun = run with { RunId = Guid.NewGuid(), IdempotencyKey = "native-run-2" };
-            await new EfBacktestResultStore(context).SaveAsync(
-                new BacktestResult(secondRun, [pivot], [], [], metrics),
-                CancellationToken.None);
+            var secondTrade = trade with { RunId = secondRun.RunId };
+            var secondResult = new BacktestResult(secondRun, [pivot], [], [outcome], metrics)
+            {
+                Trades = [secondTrade]
+            };
+            await new EfBacktestResultStore(context).SaveAsync(secondResult, CancellationToken.None);
         }
 
         var validation = new ValidationResult(
@@ -367,9 +426,32 @@ public sealed class PostgreSqlPersistenceTests
             context.ChangeTracker.Clear();
 
             Assert.Equal(2, await context.BacktestRuns.CountAsync(CancellationToken.None));
+            var persistedRun = await context.BacktestRuns.AsNoTracking()
+                .SingleAsync(item => item.RunId == run.RunId, CancellationToken.None);
+            Assert.Equal(run.ExecutionModelVersion, persistedRun.ExecutionModelVersion);
+            Assert.True(JsonNode.DeepEquals(
+                JsonNode.Parse(run.ExecutionCostModelJson),
+                JsonNode.Parse(persistedRun.ExecutionCostModelJson!)));
+            Assert.Equal(run.AmbiguityPolicy, persistedRun.AmbiguityPolicy);
             Assert.Equal(2, await context.PivotEvents.CountAsync(item => item.PivotId == pivotId, CancellationToken.None));
             Assert.Equal(2, await context.BacktestMetrics.CountAsync(CancellationToken.None));
-            Assert.Equal(1, await context.BacktestTrades.CountAsync(CancellationToken.None));
+            Assert.Equal(2, await context.BacktestTrades.CountAsync(CancellationToken.None));
+            Assert.Equal(2, await context.TradeOutcomes.CountAsync(CancellationToken.None));
+            var persistedTrade = await context.BacktestTrades.AsNoTracking()
+                .SingleAsync(item => item.RunId == run.RunId, CancellationToken.None);
+            Assert.Equal(trade.SignalSequence, persistedTrade.SignalSequence);
+            Assert.Equal(trade.SignalTimeUtc, persistedTrade.SignalTimeUtc);
+            Assert.Equal(trade.EntrySequence, persistedTrade.EntrySequence);
+            Assert.Equal(trade.ExitSequence, persistedTrade.ExitSequence);
+            Assert.Equal(trade.EntryReferencePrice, persistedTrade.EntryReferencePrice);
+            Assert.Equal(trade.ExitReferencePrice, persistedTrade.ExitReferencePrice);
+            Assert.Equal(trade.EntryOrderType, persistedTrade.EntryOrderType);
+            Assert.Equal(trade.RequestedLimitPrice, persistedTrade.RequestedLimitPrice);
+            Assert.Equal(trade.EntryExpiryBars, persistedTrade.EntryExpiryBars);
+            Assert.Equal(trade.ExitReason, persistedTrade.ExitReason);
+            Assert.Equal(trade.AmbiguityPolicy, persistedTrade.AmbiguityPolicy);
+            Assert.Equal(trade.AmbiguityResolution, persistedTrade.AmbiguityResolution);
+            Assert.Equal(trade.HoldingBars, persistedTrade.HoldingBars);
             Assert.Equal(1, await context.MetricValues.CountAsync(CancellationToken.None));
             Assert.Equal(1, await context.ValidationResults.CountAsync(CancellationToken.None));
             context.PivotEvents.Add(new PivotEventEntity
