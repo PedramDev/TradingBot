@@ -286,6 +286,26 @@ UTC day levels are not exchange-session levels. Absolute tolerances are instrume
 
 ---
 
+## ADR-018 — P7 Orthogonal Structural Trend and ATR-Percentile Volatility
+Status: Accepted
+
+Decision:
+Represent trend and volatility as independent closed-candle regimes. Derive Bull and Bear exactly from selected-degree P2 HigherHigh/HigherLow and LowerHigh/LowerLow pairs; define Range only from EqualHigh/EqualLow, and mixed sufficient evidence as Transition. Require configurable consecutive closes for stable trend changes while retaining the previous stable state across raw Transition. Classify volatility from P1 prior-only ATR percentile using configurable Low enter/exit and High exit/enter bands. Do not emit confidence or persist P7 output.
+
+Context:
+P7 previously left dimensionality, range evidence, transition handling, hysteresis, volatility normalization, and threshold boundaries undefined. The owner explicitly approved this deterministic baseline.
+
+Alternatives considered:
+A single combined regime enum, range inferred merely from absent trend, occurrence-time swings, immediate trend switching, moving-average slope, absolute ATR thresholds, same threshold for entry/exit, forward-filled unavailable volatility, and unvalidated confidence scoring.
+
+Reason:
+Orthogonal dimensions avoid conflating structure with volatility. Reusing P2 labels and P1 percentile prevents duplicate definitions and instrument-scale magic numbers. Closed-candle confirmation and prior-only percentiles preserve causality; hysteresis makes state changes explicit and reproducible.
+
+Consequences:
+Range is intentionally narrow and does not mean every non-trending market. Default confirmation and percentile bands are research hypotheses requiring later sensitivity testing. P7 is single-timeframe, has no database schema change, and does not infer displacement, setup quality, direction, profitability, or execution intent.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

@@ -167,6 +167,27 @@ then terminal. Occurrence, confirmation, event-time bounds/source counts, P2/P6
 versions, effective options, and complete-day provenance remain explicit. P6
 outputs are analytical and are not persisted.
 
+## MarketRegimePoint
+
+Fields:
+- source closed candle and close-time availability
+- raw structural candidate
+- observable trend regime
+- volatility regime
+- source ATR percentile
+- latest selected-degree confirmed high/low labels and counts
+
+The containing MarketRegimeSeries retains:
+- P1, P2, and P7 definition versions
+- effective feature, structure, confirmation, and threshold options
+
+P7 produces one immutable point per candle. Trend states are
+InsufficientHistory, Transition, BullTrend, BearTrend, and Range. Stable trend
+states use consecutive-close confirmation and remembered-state hysteresis.
+Volatility states are InsufficientHistory, Low, Normal, and High and use P1's
+prior-only ATR percentile with separate enter/exit thresholds. The dimensions
+remain independent; P7 outputs are analytical and are not persisted.
+
 ## Setup
 
 Fields:

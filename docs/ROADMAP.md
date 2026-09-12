@@ -88,16 +88,16 @@ Status: COMPLETE
 - lifecycle
 
 ## P7 — Market Regime
-Status: NOT STARTED
+Status: COMPLETE
 
 - bull/bear/range
 - high/low volatility
 - transition
 - hysteresis
-- optional confidence
+- confidence deferred: no deterministic validated P7 definition
 
 ## P8 — Spike / Displacement
-Status: BLOCKED
+Status: NOT STARTED
 
 - spike definition
 - displacement definition

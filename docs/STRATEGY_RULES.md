@@ -205,17 +205,28 @@ Candidate features:
 
 Departure and return/approach must be scored independently.
 
-## Market Regime — UNDEFINED until P7
+## Market Regime — P7 baseline
 
-Target states:
-- Bull Trend
-- Bear Trend
-- Range
-- High Volatility
-- Low Volatility
-- Transition
+Trend and volatility are orthogonal closed-candle dimensions. Trend uses only
+selected-degree P2 swings available at their confirmation close. Before two
+confirmed highs and lows it is InsufficientHistory. The latest labels define
+Bull Trend only as HigherHigh + HigherLow, Bear Trend only as LowerHigh +
+LowerLow, and Range only as EqualHigh + EqualLow. Other sufficient combinations
+are Transition.
 
-Avoid unstable state-flipping; use hysteresis if validated.
+Bull, Bear, and Range require a configurable number of consecutive candidate
+closes (default 2). A differing candidate outputs Transition until confirmed.
+A raw Transition resets pending switching but retains the prior stable regime,
+so return to that regime is immediate.
+
+Volatility uses the same close's P1 prior-only ATR percentile. Defaults enter
+High at `>= 0.80` and retain it above `0.70`; they enter Low at `<= 0.20` and
+retain it below `0.30`. Exit equalities are inclusive. Values between active
+bands are Normal; unavailable warmup percentile is InsufficientHistory and is
+never forward-filled. P1 availability is monotonic after valid-stream warmup.
+
+These defaults are versioned research hypotheses. P7 emits no confidence score,
+setup decision, persistence, MTF context, or displacement inference.
 
 ## Risk/Reward
 
