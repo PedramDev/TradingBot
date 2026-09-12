@@ -5,8 +5,8 @@
 - Branch: `feature/research-engine`
 - Worktree: `C:/Projects/TradingBot/hermes-research`
 - Last updated: 2026-09-12
-- Active milestone: R4 — Metrics Engine
-- Overall status: ACTIVE
+- Active milestone: R5 — First End-to-End Experiment
+- Overall status: BLOCKED — approved real dataset required
 - Main Hermes roadmap status: unchanged
 
 ## Milestone ledger
@@ -16,8 +16,8 @@
 | R1 — Research Foundation | COMPLETE | 2026-09-11 | `d34427d`, `2d2b87c`; 79 Release tests; native PostgreSQL migration, upgrade, immutability, graph, and concurrency checks. | — |
 | R2 — Deterministic Backtest Kernel | COMPLETE | 2026-09-11 | `80985b0`, `10474e3`; 108 Release tests; native PostgreSQL migration and runtime schema verification; final independent review passed. | — |
 | R3 — JT-PIVOT-001/v1 | COMPLETE | 2026-09-12 | `3fd2293`, `9693b0b`; 120 Release tests; persisted parameter/pivot readback and exact replay; native PostgreSQL graph enforcement; final independent review passed. | — |
-| R4 — Metrics Engine | ACTIVE | — | Existing R-based calculator is partial and lacks required PnL/cost/breakdown metrics. | — |
-| R5 — First End-to-End Experiment | BLOCKED | — | — | R1–R4 plus approved real dataset |
+| R4 — Metrics Engine | COMPLETE | 2026-09-12 | `b288847`; 132 Release tests; complete `r4-v1` metrics and deterministic breakdowns; native PostgreSQL migration and direct target verification; final independent review passed. | — |
+| R5 — First End-to-End Experiment | BLOCKED | — | R1–R4 gates complete. | Approved real dataset with stable identity and provenance |
 | R6 — JT-SR-001 | NOT STARTED | — | — | R5 gate and deterministic SR variants |
 | R7 — Range Research | NOT STARTED | — | — | R6 gate and deterministic range variants |
 | R8 — Pullback Research | BLOCKED | — | — | Full deterministic R8 definition was not present in the supplied instruction |
@@ -97,11 +97,33 @@ This baseline validated the pre-R1 isolated engine, JT-PIVOT detector, replay, p
   0 failed, 0 skipped. Build had 0 warnings and 0 errors. Format, EF migration/model consistency,
   `git diff --check`, credential scan, and NuGet vulnerability scan passed.
 
+## Completed R4 evidence
+
+- Added versioned `r4-v1` metrics over auditable trades: TradeCount, GrossPnL, NetPnL, WinRate,
+  PayoffRatio, ProfitFactor, Expectancy, MaxDrawdown, AverageR, MedianR, MAE, MFE, and all four
+  explicit cost totals.
+- Defined and tested Net-PnL outcome classification, R-based payoff/expectancy, Net-PnL drawdown,
+  deterministic tie ordering, scale-12 canonicalization, empty/all-win/all-loss behavior, and explicit
+  null representation for undefined loss-dependent ratios.
+- Added deterministic, independent Overall, Symbol, Timeframe, Session, Regime, and CalendarYear
+  projections with stable row identities, explicit `Unknown` buckets, and UTC exit-year assignment.
+- Wired the production research orchestrator to emit the complete projection and made persistence reject
+  incomplete, reordered, modified, negative-cost, or unreconciled metric evidence before database access.
+- Added migration `20260912103514_R4DeterministicMetrics`; preserved overlapping legacy metric rows,
+  made undefined values nullable, and added concurrent natural-identity uniqueness for `r4-v1` rows.
+- Applied the R4 migration to native PostgreSQL database `trading_bot`; directly verified the expected
+  migration, nullable metric values, partial expression index, and `research`/`public` schema isolation
+  without exposing connection credentials.
+- Final independent R4 review passed with no security concerns or logic blockers.
+- Final Release verification: Domain 27, Application 77, Infrastructure 28; 132 total passed,
+  0 failed, 0 skipped. Build had 0 warnings and 0 errors. Format, EF migration/model consistency,
+  `git diff --check`, credential scan, and NuGet vulnerability scan passed.
+
 ## Next authorized milestone
 
-R4 — Metrics Engine. Revalidate and complete the reusable PnL, R, cost, and deterministic breakdown
-metrics named by the R4 acceptance contract without beginning a real-data experiment, JT-SR-001,
-optimization, broker integration, or live execution behavior.
+R5 — First End-to-End Experiment is blocked until a real dataset is explicitly approved with stable
+identity, source provenance, UTC coverage, immutable checksum/manifest, and documented quality checks.
+Synthetic fixtures cannot satisfy this gate or support a market finding.
 
 ## Current non-scope
 
