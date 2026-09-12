@@ -77,7 +77,7 @@ Status: COMPLETE
 - lifecycle
 
 ## P6 — Liquidity / Sweep
-Status: NOT STARTED
+Status: COMPLETE
 
 - swing liquidity
 - equal highs/lows
@@ -88,7 +88,7 @@ Status: NOT STARTED
 - lifecycle
 
 ## P7 — Market Regime
-Status: BLOCKED
+Status: NOT STARTED
 
 - bull/bear/range
 - high/low volatility

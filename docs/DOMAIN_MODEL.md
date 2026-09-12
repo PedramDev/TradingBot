@@ -159,6 +159,14 @@ Kinds may include:
 - PreviousDayLow
 - Pool
 
+P6 defines immutable SwingHigh/SwingLow levels from selected-degree P2 confirmed
+swings, EqualHigh/EqualLow closed-range pools from causal P2 equality chains,
+and PreviousDayHigh/PreviousDayLow from exactly complete UTC days. Levels are
+Active until the first strict wick-and-close-back Sweep or strict close Break,
+then terminal. Occurrence, confirmation, event-time bounds/source counts, P2/P6
+versions, effective options, and complete-day provenance remain explicit. P6
+outputs are analytical and are not persisted.
+
 ## Setup
 
 Fields:

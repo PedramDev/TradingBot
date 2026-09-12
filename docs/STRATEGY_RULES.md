@@ -176,14 +176,21 @@ Candidate concepts:
 - reduced rejection
 - persistent penetration
 
-## Liquidity Sweep vs Break — UNDEFINED until P6
+## Liquidity / Sweep / Break — DEFINED
 
-Must distinguish:
-- temporary penetration + close back
-from
-- accepted close beyond + continuation/follow-through
+P6 definition version: `P6.LIQUIDITY_SWEEP.V1`.
 
-No future follow-through may be used before it occurs.
+- P6 consumes only closed candles and P2 confirmed swings at the configured structure degree, default Minor.
+- Each selected confirmed swing creates an independent SwingHigh/SwingLow level only at confirmation.
+- P2 EqualHigh/EqualLow labels create closed-range pools from consecutive same-side equal swings. Active pools extend causally; terminal pools never reopen.
+- P2 absolute equality tolerance controls pool membership. P6 does not independently reclassify equality.
+- A complete UTC calendar day creates PreviousDayHigh/PreviousDayLow at next-day `00:00 UTC`; partial, midnight-spanning, or non-divisor timeframe days do not qualify.
+- High-side break is a strict close above UpperBound by more than configured penetration tolerance. High-side sweep requires a wick above by more than tolerance and strict close below LowerBound.
+- Low-side break/sweep are the exact directional inverses. Equality at tolerated outer or close-back boundaries is neutral.
+- Break is evaluated before sweep. A wick beyond with close inside a pool is neither.
+- Created/Extended/Swept/Broken events are available at the relevant closed-candle timestamp; creation and extension candles cannot sweep/break the new state.
+- Swept and Broken are terminal. No future continuation/follow-through is required or used.
+- Swing levels, pools, and previous-day levels remain independent analytical evidence. P6 does not persist, score, or create setups.
 
 ## Approach Quality — UNDEFINED until P10
 

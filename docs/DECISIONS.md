@@ -266,6 +266,26 @@ The middle candle may have any direction or shape. A positive normalized thresho
 
 ---
 
+## ADR-017 — P6 Confirmed Liquidity Sources and Terminal Sweep/Break
+Status: Accepted
+
+Decision:
+Create liquidity from selected-degree confirmed P2 swing levels, causal P2 EqualHigh/EqualLow pools, and exactly complete UTC previous-day highs/lows. Use a configurable nonnegative absolute penetration tolerance. A high-side sweep requires outer wick penetration and a strict close below the entire range; a low-side sweep is inverse. A strict close beyond the outer bound is Break and takes precedence. Equality and closes inside a pool are neutral. Swept/Broken are terminal and require no future follow-through. Keep outputs in pure Analysis without persistence.
+
+Context:
+P6 previously left liquidity sources, equality grouping, calendar boundaries, sweep versus break, availability, continuation, and lifecycle undefined. The owner explicitly approved this deterministic baseline.
+
+Alternatives considered:
+Unconfirmed pivots, independent P6 equality inference, exchange-local sessions, partial-day levels, close-inside-range sweeps, wick-only breaks, mandatory future continuation, reopening terminal pools, destructive source suppression, and P6 persistence.
+
+Reason:
+Confirmed P2 provenance prevents pivot look-ahead. Complete UTC days avoid implicit exchange calendars. Strict close-back separates rejection-like sweep geometry from accepted close breaks without borrowing future data. Event-time bounds preserve causal pool extension and reproducibility.
+
+Consequences:
+UTC day levels are not exchange-session levels. Absolute tolerances are instrument-scale research parameters. Overlapping individual levels and pools remain correlated evidence for later scoring safeguards. P6 does not infer approach, regime, displacement, setup quality, or profitability.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title
