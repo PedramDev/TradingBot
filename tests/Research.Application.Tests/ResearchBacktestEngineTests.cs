@@ -228,7 +228,48 @@ public sealed class ResearchBacktestEngineTests
         Assert.Equal(trade.TradeId, outcome.TradeId);
         Assert.Equal(trade.ResultR, outcome.ResultR);
         Assert.Equal(1, result.Metrics.TradeCount);
+        Assert.Equal("TEST-INTENT-001", result.Run.StrategyCode);
+        Assert.Equal(1, result.Run.RulesetVersion);
         Assert.Same(result, store.Saved);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenIntentStrategyClaimsDetectorIdentity_RejectsOrderGeneratingAdapter()
+    {
+        var start = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        var candle = new ResearchCandle(
+            "BTCUSDT", "M15", 0, start, start.AddMinutes(15), 100m, 101m, 99m, 100m, null, "dataset-v1");
+        var request = new ResearchBacktestRequest(
+            Guid.NewGuid(), "detector-impersonation", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "BTCUSDT", "M15", candle.OpenTimeUtc, candle.CloseTimeUtc,
+            "dataset-v1", "feature-v1", PivotParameters.Default, null);
+        var store = new RecordingResultStore();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => new ResearchBacktestEngine(
+                new StubCandleSource([candle]), store, new StubClock(start, start.AddSeconds(1)), new DetectorImpersonatingStrategy())
+            .RunAsync(request, CancellationToken.None));
+        Assert.Null(store.Saved);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenIntentStrategyIdentityIsInvalid_RejectsAdapter()
+    {
+        var start = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        var candle = new ResearchCandle(
+            "BTCUSDT", "M15", 0, start, start.AddMinutes(15), 100m, 101m, 99m, 100m, null, "dataset-v1");
+        var request = new ResearchBacktestRequest(
+            Guid.NewGuid(), "invalid-strategy-identity", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "BTCUSDT", "M15", candle.OpenTimeUtc, candle.CloseTimeUtc,
+            "dataset-v1", "feature-v1", PivotParameters.Default, null);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => new ResearchBacktestEngine(
+                new StubCandleSource([candle]), new RecordingResultStore(), new StubClock(start, start.AddSeconds(1)),
+                new IdentifiedNoopStrategy(" ", 1))
+            .RunAsync(request, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => new ResearchBacktestEngine(
+                new StubCandleSource([candle]), new RecordingResultStore(), new StubClock(start, start.AddSeconds(1)),
+                new IdentifiedNoopStrategy("TEST-INTENT-001", 0))
+            .RunAsync(request, CancellationToken.None));
     }
 
     private sealed class StubCandleSource(IReadOnlyList<ResearchCandle> candles) : IHistoricalCandleSource
@@ -269,6 +310,10 @@ public sealed class ResearchBacktestEngineTests
 
     private sealed class SingleIntentStrategy(long signalSequence) : ITradeIntentStrategy
     {
+        public string StrategyCode => "TEST-INTENT-001";
+
+        public int RulesetVersion => 1;
+
         public IReadOnlyList<TradeIntent> Evaluate(
             ResearchBacktestRequest request,
             BacktestFrame frame,
@@ -285,6 +330,30 @@ public sealed class ResearchBacktestEngineTests
                         EntryOrderType.MarketNextOpen, null, 1, 95m, 104m, 1m, "test", "test")
                 ];
         }
+    }
+
+    private sealed class DetectorImpersonatingStrategy : ITradeIntentStrategy
+    {
+        public string StrategyCode => JtPivotRuleset.StrategyCode;
+
+        public int RulesetVersion => JtPivotRuleset.RulesetVersion;
+
+        public IReadOnlyList<TradeIntent> Evaluate(
+            ResearchBacktestRequest request,
+            BacktestFrame frame,
+            CancellationToken cancellationToken) => [];
+    }
+
+    private sealed class IdentifiedNoopStrategy(string strategyCode, int rulesetVersion) : ITradeIntentStrategy
+    {
+        public string StrategyCode => strategyCode;
+
+        public int RulesetVersion => rulesetVersion;
+
+        public IReadOnlyList<TradeIntent> Evaluate(
+            ResearchBacktestRequest request,
+            BacktestFrame frame,
+            CancellationToken cancellationToken) => [];
     }
 
     private sealed class ThrowingCandleSource(Exception exception) : IHistoricalCandleSource

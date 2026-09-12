@@ -112,7 +112,7 @@ public sealed class MajorPivotClassifierTests
         var pivots = new JtPivotDetector().Detect(candles, parameters);
         var major = Assert.Single(pivots, pivot => pivot.Level == PivotLevel.Major && pivot.Kind == PivotKind.High);
 
-        var frames = new Research.Application.Backtesting.SequentialBacktestKernel().Replay(candles, pivots);
+        var frames = new Research.Application.Backtesting.SequentialBacktestKernel().Replay(candles, pivots, parameters);
         var confirmationPosition = Array.FindIndex(candles.ToArray(), candle => candle.Sequence == major.ConfirmationIndex);
 
         Assert.DoesNotContain(major, frames[confirmationPosition - 1].AvailablePivots);

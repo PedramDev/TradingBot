@@ -8,8 +8,8 @@ namespace Research.Application.Pivots;
 
 public sealed class JtPivotDetector
 {
-    public const string StrategyCode = "JT-PIVOT-001";
-    public const int RulesetVersion = 1;
+    public const string StrategyCode = JtPivotRuleset.StrategyCode;
+    public const int RulesetVersion = JtPivotRuleset.RulesetVersion;
 
     public IReadOnlyList<PivotEvent> Detect(
         IReadOnlyList<ResearchCandle> candles,

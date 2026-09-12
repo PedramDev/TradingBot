@@ -8,6 +8,10 @@ namespace Research.Contracts;
 /// </summary>
 public interface ITradeIntentStrategy
 {
+    string StrategyCode { get; }
+
+    int RulesetVersion { get; }
+
     IReadOnlyList<TradeIntent> Evaluate(
         ResearchBacktestRequest request,
         BacktestFrame frame,

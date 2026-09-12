@@ -26,9 +26,20 @@ public sealed class ResearchBacktestEngine(
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateRequest(request);
+        if (tradeIntentStrategy is not null &&
+            (string.IsNullOrWhiteSpace(tradeIntentStrategy.StrategyCode) ||
+             tradeIntentStrategy.RulesetVersion <= 0 ||
+             StringComparer.Ordinal.Equals(tradeIntentStrategy.StrategyCode, JtPivotDetector.StrategyCode)))
+        {
+            throw new ArgumentException(
+                "A trade intent strategy requires its own valid, non-detector strategy identity.",
+                nameof(tradeIntentStrategy));
+        }
 
         var startedAt = clock.UtcNow;
         EnsureUtc(startedAt, nameof(clock));
+        var strategyCode = tradeIntentStrategy?.StrategyCode ?? JtPivotDetector.StrategyCode;
+        var rulesetVersion = tradeIntentStrategy?.RulesetVersion ?? JtPivotDetector.RulesetVersion;
         var parametersJson = SerializeParameters(request.Parameters);
         var executionCostModelJson = SerializeExecutionCostModel(request.CostModel);
         var configuration = DeterministicConfigurationHasher.Compute(JsonSerializer.Serialize(
@@ -38,8 +49,10 @@ public sealed class ResearchBacktestEngine(
                 request.ExperimentId,
                 request.StrategyVersionId,
                 request.DatasetDefinitionId,
-                StrategyCode = JtPivotDetector.StrategyCode,
-                RulesetVersion = JtPivotDetector.RulesetVersion,
+                StrategyCode = strategyCode,
+                RulesetVersion = rulesetVersion,
+                DetectorCode = JtPivotDetector.StrategyCode,
+                DetectorRulesetVersion = JtPivotDetector.RulesetVersion,
                 request.DatasetVersion,
                 request.FeatureVersion,
                 request.ExecutionModelVersion,
@@ -68,7 +81,7 @@ public sealed class ResearchBacktestEngine(
             ValidateLoadedCandles(candles, request);
             cancellationToken.ThrowIfCancellationRequested();
             var pivots = new JtPivotDetector().Detect(candles, request.Parameters, cancellationToken);
-            var frames = new SequentialBacktestKernel().Replay(candles, pivots, cancellationToken);
+            var frames = new SequentialBacktestKernel().Replay(candles, pivots, request.Parameters, cancellationToken);
             var intents = GenerateIntents(request, frames, tradeIntentStrategy, cancellationToken);
             var trades = new DeterministicExecutionKernel().Execute(
                 candles, intents, request.CostModel, request.AmbiguityPolicy, cancellationToken);
@@ -78,7 +91,7 @@ public sealed class ResearchBacktestEngine(
             EnsureUtc(completedAt, nameof(clock));
             var run = CreateRun(
                 request, startedAt, completedAt, BacktestRunStatus.Completed,
-                parametersJson, executionCostModelJson, configuration, null, null);
+                parametersJson, executionCostModelJson, configuration, strategyCode, rulesetVersion, null, null);
             var result = new BacktestResult(run, pivots, frames, outcomes, metrics)
             {
                 Trades = trades
@@ -93,7 +106,7 @@ public sealed class ResearchBacktestEngine(
             var cancelledRun = CreateRun(
                 request, startedAt, cancelledAt, BacktestRunStatus.Cancelled,
                 parametersJson, executionCostModelJson, configuration,
-                "Cancelled", "Research execution was cancelled before completion.");
+                strategyCode, rulesetVersion, "Cancelled", "Research execution was cancelled before completion.");
             try
             {
                 await resultStore.SaveTerminalFailureAsync(cancelledRun, CancellationToken.None);
@@ -111,7 +124,7 @@ public sealed class ResearchBacktestEngine(
             var failedRun = CreateRun(
                 request, startedAt, failedAt, BacktestRunStatus.Failed,
                 parametersJson, executionCostModelJson, configuration,
-                FailureCode(exception), "Research execution failed before completion.");
+                strategyCode, rulesetVersion, FailureCode(exception), "Research execution failed before completion.");
             try
             {
                 await resultStore.SaveTerminalFailureAsync(failedRun, CancellationToken.None);
@@ -132,11 +145,13 @@ public sealed class ResearchBacktestEngine(
         string parametersJson,
         string executionCostModelJson,
         DeterministicConfiguration configuration,
+        string strategyCode,
+        int rulesetVersion,
         string? failureCode,
         string? failureDetail) => new(
             request.RunId,
-            JtPivotDetector.StrategyCode,
-            JtPivotDetector.RulesetVersion,
+            strategyCode,
+            rulesetVersion,
             request.DatasetVersion,
             request.FeatureVersion,
             parametersJson,
