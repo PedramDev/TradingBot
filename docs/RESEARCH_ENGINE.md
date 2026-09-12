@@ -71,9 +71,9 @@ Major confirmation is the latest of Minor confirmation, retracement observation,
 
 ## Sequential backtest semantics
 
-Historical candles are loaded once for the requested range and replayed in memory. At a candle close, the kernel exposes only pivot events whose `ConfirmationTimeUtc` is less than or equal to that market clock. It never exposes a pivot at occurrence time merely because an offline detector can inspect the complete dataset.
+Historical candles are loaded once for the requested range and replayed in memory. At a candle close, the kernel exposes only pivot events whose `ConfirmationTimeUtc` is less than or equal to that market clock. It never exposes a pivot at occurrence time merely because an offline detector can inspect the complete dataset. Replay accepts the exact persisted `PivotParameters`, re-derives the complete JT-PIVOT-001/v1 event sequence, and rejects missing, additional, reordered, fabricated, or candle-inconsistent events before producing frames.
 
-JT-PIVOT-001 itself produces features only and never emits a trade intent. Research strategies can be injected through the local `ITradeIntentStrategy` contract. The orchestrator invokes that contract once per confirmation-safe frame and rejects intents that do not identify the current run, candle sequence, and candle close. No broker or live-order path exists.
+JT-PIVOT-001 itself produces features only and never emits a trade intent. Research strategies can be injected through the local `ITradeIntentStrategy` contract. Such an adapter must declare its own non-detector strategy/ruleset identity; it cannot claim `JT-PIVOT-001`. The orchestrator invokes that contract once per confirmation-safe frame, attributes the run to the declared strategy while retaining detector identity in canonical configuration and pivot evidence, and rejects intents that do not identify the current run, candle sequence, and candle close. No broker or live-order path exists.
 
 ## Deterministic execution semantics — `deterministic-ohlc-v1`
 
@@ -86,7 +86,7 @@ JT-PIVOT-001 itself produces features only and never emits a trade intent. Resea
 - `SpreadPerUnit` is charged once per round trip. Slippage and commission are charged per side, and swap is charged per held bar. `GrossPnl` is computed from unadjusted reference fills; `NetPnl` subtracts every separately persisted cost. `EntryPrice` and `ExitPrice` include the adverse spread and slippage adjustments for auditability.
 - Every persisted trade includes run/trade identity, signal/entry/exit sequence and UTC time, requested order behavior, reference and adjusted prices, quantity, stop, target, gross/net PnL, cost decomposition, R result, MFE/MAE, holding bars, ambiguity decision, session, and regime.
 
-The execution-model version, canonical cost model, ambiguity policy, strategy/ruleset version, dataset version, feature version, parameters, and optional seed participate in the run configuration identity and are persisted with the run.
+The execution-model version, canonical cost model, ambiguity policy, execution strategy/ruleset version, detector code/ruleset version, dataset version, feature version, parameters, and optional seed participate in the run configuration identity and are persisted with the run or its pivot evidence.
 
 ## Baseline metric definitions
 
@@ -120,7 +120,7 @@ EF Core and Npgsql map a dedicated `research` schema with:
 - `dataset_definitions`, `experiments`, and `validation_results`
 - `backtest_trades` and `metric_values`
 
-Candle dataset/symbol/timeframe/sequence and dataset/symbol/timeframe/close-time keys are unique. Historical reads are ordered bulk range queries rather than per-candle queries. Each run stores dataset/feature/ruleset identity, exact parameter JSON, UTC range and timestamps, lifecycle/live eligibility, and optional seed. Result writes are transactional.
+Candle dataset/symbol/timeframe/sequence and dataset/symbol/timeframe/close-time keys are unique. Historical reads are ordered bulk range queries rather than per-candle queries. Each run stores dataset/feature/ruleset identity, exact parameter JSON, UTC range and timestamps, lifecycle/live eligibility, and optional seed. Result writes are transactional. `IBacktestEvidenceReader` reconstructs completed-run detector parameters and every persisted pivot field for deterministic replay. EF maps both run-scoped pivot self-references; PostgreSQL additionally checks new Minor/Major graph rows while legacy constraints remain non-destructive and unvalidated.
 
 The migration is managed with the repository-local `dotnet-ef` tool.
 

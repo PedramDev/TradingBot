@@ -3,9 +3,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
+using Research.Application.Backtesting;
+using Research.Application.Pivots;
 using Research.Contracts;
 using Research.Domain.Backtesting;
 using Research.Domain.Foundation;
+using Research.Domain.MarketData;
 using Research.Domain.Metrics;
 using Research.Domain.Pivots;
 using Research.Domain.Runs;
@@ -252,6 +255,157 @@ public sealed class PostgreSqlPersistenceTests
 
         Assert.Single(errors);
         Assert.IsType<InvalidOperationException>(errors[0]);
+    }
+
+    [PostgresFact]
+    public async Task LoadPivotsAsync_AfterPersistingGeneratedGraph_ReconstructsReplayableEvidence()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        await using (var migrationContext = new ResearchDbContext(options))
+        {
+            await migrationContext.Database.MigrateAsync();
+        }
+
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var candles = new decimal[] { 10, 9, 8, 7, 6, 7, 8, 9, 10, 12, 14, 12, 10, 9, 8 }
+            .Select((close, index) => new ResearchCandle(
+                "BTCUSDT", "M15", index,
+                start.AddMinutes(15 * index), start.AddMinutes(15 * (index + 1)),
+                close, close + 1m, close - 1m, close, 100m, "dataset-v1"))
+            .ToArray();
+        var parameters = new PivotParameters(2, 2, 0.38m, 2, 3, 2);
+        var pivots = new JtPivotDetector().Detect(candles, parameters);
+        Assert.Contains(pivots, pivot => pivot.Level == PivotLevel.Major);
+        const string parametersJson = """
+            {"LeftWindow":2,"RightWindow":2,"MinimumRetracement":0.38,"MacdFast":2,"MacdSlow":3,"MacdSignal":2,"TiePolicy":"RejectTies","OutsideBarPolicy":"Reject"}
+            """;
+        var run = new BacktestRun(
+            Guid.NewGuid(), "JT-PIVOT-001", 1, "dataset-v1", "pivot-v1", parametersJson, "BTCUSDT", "M15",
+            candles[0].OpenTimeUtc, candles[^1].CloseTimeUtc, start, start.AddHours(1), BacktestRunStatus.Completed, null)
+        {
+            ExperimentId = Guid.NewGuid(),
+            StrategyVersionId = Guid.NewGuid(),
+            DatasetDefinitionId = Guid.NewGuid(),
+            IdempotencyKey = "r3-replayable-pivots",
+            CanonicalConfigurationJson = "{}",
+            ConfigurationHash = new string('3', 64),
+            ConfigurationHashAlgorithm = "SHA-256",
+            ExecutionModelVersion = "execution-v1",
+            ExecutionCostModelJson = "{}",
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
+        };
+        await SaveFoundationAsync(options, run, start);
+        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
+
+        await using (var writeContext = new ResearchDbContext(options))
+        {
+            await new EfBacktestResultStore(writeContext).SaveAsync(
+                new BacktestResult(run, pivots, [], [], metrics), CancellationToken.None);
+        }
+
+        await using var readContext = new ResearchDbContext(options);
+        var evidence = await new EfBacktestResultStore(readContext)
+            .LoadPivotReplayEvidenceAsync(run.RunId, CancellationToken.None);
+
+        Assert.Equal(run.RunId, evidence.RunId);
+        Assert.Equal(parameters, evidence.Parameters);
+        Assert.Equal(pivots, evidence.Pivots);
+        var frames = new SequentialBacktestKernel().Replay(candles, evidence.Pivots, evidence.Parameters);
+        Assert.Equal(candles.Length, frames.Count);
+    }
+
+    [PostgresFact]
+    public async Task InsertPivot_WhenMajorBaseHasWrongKind_DatabaseRejectsGraph()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        await using var context = new ResearchDbContext(options);
+        await context.Database.MigrateAsync();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var runId = Guid.NewGuid();
+        var basePivotId = Guid.NewGuid();
+        const string emptyJson = "{}";
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.backtest_runs
+                ("RunId", "StrategyCode", "RulesetVersion", "DatasetVersion", "FeatureVersion",
+                 "ParametersJson", "Symbol", "Timeframe", "FromUtc", "ToUtc", "StartedAtUtc",
+                 "CompletedAtUtc", "Status", "RandomSeed", "LifecycleStatus", "LiveEligible")
+            VALUES
+                ({runId}, {"JT-PIVOT-001"}, {1}, {"dataset-v1"}, {"pivot-v1"},
+                 ({emptyJson})::jsonb, {"BTCUSDT"}, {"M15"}, {start}, {start.AddHours(4)}, {start},
+                 NULL, {"Running"}, NULL, {"Research"}, FALSE)
+            """);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.pivot_events
+                ("RunId", "PivotId", "StrategyCode", "RulesetVersion", "Symbol", "Timeframe", "Kind", "Level",
+                 "OccurrenceIndex", "ConfirmationIndex", "OccurrenceTimeUtc", "ConfirmationTimeUtc", "Price")
+            VALUES
+                ({runId}, {basePivotId}, {"JT-PIVOT-001"}, {1}, {"BTCUSDT"}, {"M15"}, {"Low"}, {"Minor"},
+                 {4L}, {6L}, {start.AddMinutes(75)}, {start.AddMinutes(105)}, {5m})
+            """);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.pivot_events
+                ("RunId", "PivotId", "StrategyCode", "RulesetVersion", "Symbol", "Timeframe", "Kind", "Level",
+                 "OccurrenceIndex", "ConfirmationIndex", "OccurrenceTimeUtc", "ConfirmationTimeUtc", "Price",
+                 "BasePivotId", "RetracementConfirmationTimeUtc", "MacdSignChangeTimeUtc")
+            VALUES
+                ({runId}, {Guid.NewGuid()}, {"JT-PIVOT-001"}, {1}, {"BTCUSDT"}, {"M15"}, {"High"}, {"Major"},
+                 {4L}, {8L}, {start.AddMinutes(75)}, {start.AddMinutes(135)}, {5m},
+                 {basePivotId}, {start.AddMinutes(120)}, {start.AddMinutes(120)})
+            """));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
+    }
+
+    [PostgresFact]
+    public async Task UpdatePivot_WhenMinorIsReferencedByMajor_DatabaseRejectsGraphRegression()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        await using var context = new ResearchDbContext(options);
+        await context.Database.MigrateAsync();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var runId = Guid.NewGuid();
+        var minorId = Guid.NewGuid();
+        const string emptyJson = "{}";
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.backtest_runs
+                ("RunId", "StrategyCode", "RulesetVersion", "DatasetVersion", "FeatureVersion",
+                 "ParametersJson", "Symbol", "Timeframe", "FromUtc", "ToUtc", "StartedAtUtc",
+                 "CompletedAtUtc", "Status", "RandomSeed", "LifecycleStatus", "LiveEligible")
+            VALUES
+                ({runId}, {"JT-PIVOT-001"}, {1}, {"dataset-v1"}, {"pivot-v1"},
+                 ({emptyJson})::jsonb, {"BTCUSDT"}, {"M15"}, {start}, {start.AddHours(4)}, {start},
+                 NULL, {"Running"}, NULL, {"Research"}, FALSE)
+            """);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.pivot_events
+                ("RunId", "PivotId", "StrategyCode", "RulesetVersion", "Symbol", "Timeframe", "Kind", "Level",
+                 "OccurrenceIndex", "ConfirmationIndex", "OccurrenceTimeUtc", "ConfirmationTimeUtc", "Price")
+            VALUES
+                ({runId}, {minorId}, {"JT-PIVOT-001"}, {1}, {"BTCUSDT"}, {"M15"}, {"High"}, {"Minor"},
+                 {4L}, {6L}, {start.AddMinutes(75)}, {start.AddMinutes(105)}, {15m})
+            """);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO research.pivot_events
+                ("RunId", "PivotId", "StrategyCode", "RulesetVersion", "Symbol", "Timeframe", "Kind", "Level",
+                 "OccurrenceIndex", "ConfirmationIndex", "OccurrenceTimeUtc", "ConfirmationTimeUtc", "Price",
+                 "BasePivotId", "RetracementConfirmationTimeUtc", "MacdSignChangeTimeUtc")
+            VALUES
+                ({runId}, {Guid.NewGuid()}, {"JT-PIVOT-001"}, {1}, {"BTCUSDT"}, {"M15"}, {"High"}, {"Major"},
+                 {4L}, {8L}, {start.AddMinutes(75)}, {start.AddMinutes(135)}, {15m},
+                 {minorId}, {start.AddMinutes(120)}, {start.AddMinutes(135)})
+            """);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE research.pivot_events SET \"Price\" = {14m} WHERE \"RunId\" = {runId} AND \"PivotId\" = {minorId}"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
     }
 
     [PostgresFact]

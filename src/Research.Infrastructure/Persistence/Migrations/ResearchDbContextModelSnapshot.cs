@@ -630,7 +630,11 @@ namespace Research.Infrastructure.Persistence.Migrations
 
                     b.HasKey("RunId", "PivotId");
 
+                    b.HasIndex("RunId", "BasePivotId");
+
                     b.HasIndex("RunId", "ConfirmationTimeUtc");
+
+                    b.HasIndex("RunId", "PreviousOppositePivotId");
 
                     b.ToTable("pivot_events", "research", t =>
                         {
@@ -1027,6 +1031,18 @@ namespace Research.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.PivotEventEntity", null)
+                        .WithMany()
+                        .HasForeignKey("RunId", "BasePivotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_pivot_events_base_pivot");
+
+                    b.HasOne("Research.Infrastructure.Persistence.Entities.PivotEventEntity", null)
+                        .WithMany()
+                        .HasForeignKey("RunId", "PreviousOppositePivotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_pivot_events_previous_opposite_pivot");
                 });
 
             modelBuilder.Entity("Research.Infrastructure.Persistence.Entities.ResearchClaimEntity", b =>

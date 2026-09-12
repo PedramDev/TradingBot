@@ -107,6 +107,20 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
             entity.Property(pivot => pivot.Level).HasConversion<string>().HasMaxLength(16);
             entity.Property(pivot => pivot.Price).HasPrecision(38, 18);
             entity.HasOne<BacktestRunEntity>().WithMany().HasForeignKey(pivot => pivot.RunId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<PivotEventEntity>()
+                .WithMany()
+                .HasForeignKey(pivot => new { pivot.RunId, pivot.BasePivotId })
+                .HasPrincipalKey(pivot => new { pivot.RunId, pivot.PivotId })
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_pivot_events_base_pivot");
+            entity.HasOne<PivotEventEntity>()
+                .WithMany()
+                .HasForeignKey(pivot => new { pivot.RunId, pivot.PreviousOppositePivotId })
+                .HasPrincipalKey(pivot => new { pivot.RunId, pivot.PivotId })
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_pivot_events_previous_opposite_pivot");
             entity.HasIndex(pivot => new { pivot.RunId, pivot.ConfirmationTimeUtc });
         });
 

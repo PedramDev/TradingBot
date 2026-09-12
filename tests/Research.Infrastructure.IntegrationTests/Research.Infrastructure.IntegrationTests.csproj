@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Research.Application\Research.Application.csproj" />
     <ProjectReference Include="..\..\src\Research.Infrastructure\Research.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Research.Domain\Research.Domain.csproj" />
     <ProjectReference Include="..\..\src\Research.Contracts\Research.Contracts.csproj" />

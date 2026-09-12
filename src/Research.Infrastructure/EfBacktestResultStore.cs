@@ -1,13 +1,78 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Research.Contracts;
+using Research.Domain.Pivots;
 using Research.Domain.Runs;
 using Research.Infrastructure.Persistence;
 using Research.Infrastructure.Persistence.Entities;
 
 namespace Research.Infrastructure.Repositories;
 
-public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBacktestResultStore
+public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBacktestResultStore, IBacktestEvidenceReader
 {
+    private static readonly JsonSerializerOptions ReplayJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public async Task<PivotReplayEvidence> LoadPivotReplayEvidenceAsync(
+        Guid runId,
+        CancellationToken cancellationToken)
+    {
+        if (runId == Guid.Empty)
+        {
+            throw new ArgumentException("Run identifier is required.", nameof(runId));
+        }
+
+        var run = await dbContext.BacktestRuns
+            .AsNoTracking()
+            .Where(item => item.RunId == runId && item.Status == BacktestRunStatus.Completed)
+            .Select(item => new { item.DatasetVersion, item.FeatureVersion, item.ParametersJson })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Completed replay evidence was not found for the run.");
+        var snapshot = JsonSerializer.Deserialize<PivotParameterSnapshot>(run.ParametersJson, ReplayJsonOptions)
+            ?? throw new InvalidDataException("Persisted pivot parameters are invalid.");
+        var parameters = new PivotParameters(
+            snapshot.LeftWindow,
+            snapshot.RightWindow,
+            snapshot.MinimumRetracement,
+            snapshot.MacdFast,
+            snapshot.MacdSlow,
+            snapshot.MacdSignal,
+            snapshot.TiePolicy,
+            snapshot.OutsideBarPolicy);
+        var pivots = await dbContext.PivotEvents
+            .AsNoTracking()
+            .Where(pivot => pivot.RunId == runId)
+            .OrderBy(pivot => pivot.ConfirmationTimeUtc)
+            .ThenBy(pivot => pivot.Level == PivotLevel.Minor ? 0 : 1)
+            .ThenBy(pivot => pivot.OccurrenceIndex)
+            .Select(pivot => new PivotEvent(
+                pivot.PivotId,
+                pivot.StrategyCode,
+                pivot.RulesetVersion,
+                pivot.Symbol,
+                pivot.Timeframe,
+                pivot.Kind,
+                pivot.Level,
+                pivot.OccurrenceIndex,
+                pivot.ConfirmationIndex,
+                pivot.OccurrenceTimeUtc,
+                pivot.ConfirmationTimeUtc,
+                pivot.Price,
+                pivot.BasePivotId,
+                pivot.PreviousOppositePivotId)
+            {
+                RetracementConfirmationTimeUtc = pivot.RetracementConfirmationTimeUtc,
+                MacdSignChangeTimeUtc = pivot.MacdSignChangeTimeUtc
+            })
+            .ToArrayAsync(cancellationToken);
+
+        return new PivotReplayEvidence(runId, run.DatasetVersion, run.FeatureVersion, parameters, pivots);
+    }
+
     public async Task SaveAsync(BacktestResult result, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -301,24 +366,41 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             pivotsById.TryGetValue(pivot.BasePivotId ?? Guid.Empty, out var basePivot);
             pivotsById.TryGetValue(pivot.PreviousOppositePivotId ?? Guid.Empty, out var previousOpposite);
             if (pivot.PivotId == Guid.Empty ||
-                pivot.StrategyCode != run.StrategyCode ||
-                pivot.RulesetVersion != run.RulesetVersion ||
+                pivot.StrategyCode != JtPivotRuleset.StrategyCode ||
+                pivot.RulesetVersion != JtPivotRuleset.RulesetVersion ||
                 pivot.Symbol != run.Symbol ||
                 pivot.Timeframe != run.Timeframe ||
                 pivot.OccurrenceTimeUtc.Offset != TimeSpan.Zero ||
                 pivot.ConfirmationTimeUtc.Offset != TimeSpan.Zero ||
                 pivot.ConfirmationTimeUtc < pivot.OccurrenceTimeUtc ||
                 pivot.ConfirmationIndex < pivot.OccurrenceIndex ||
-                (pivot.Level == Research.Domain.Pivots.PivotLevel.Minor && pivot.BasePivotId.HasValue) ||
+                (pivot.Level == PivotLevel.Minor &&
+                 (pivot.BasePivotId.HasValue ||
+                  pivot.RetracementConfirmationTimeUtc.HasValue ||
+                  pivot.MacdSignChangeTimeUtc.HasValue)) ||
                 (pivot.Level == Research.Domain.Pivots.PivotLevel.Major &&
                  (basePivot is null ||
                   basePivot.Level != Research.Domain.Pivots.PivotLevel.Minor ||
                   basePivot.Kind != pivot.Kind ||
                   basePivot.OccurrenceIndex != pivot.OccurrenceIndex ||
                   basePivot.OccurrenceTimeUtc != pivot.OccurrenceTimeUtc ||
-                  basePivot.Price != pivot.Price)) ||
+                  basePivot.Price != pivot.Price ||
+                  basePivot.PreviousOppositePivotId != pivot.PreviousOppositePivotId ||
+                  !pivot.RetracementConfirmationTimeUtc.HasValue ||
+                  !pivot.MacdSignChangeTimeUtc.HasValue ||
+                  pivot.RetracementConfirmationTimeUtc <= pivot.OccurrenceTimeUtc ||
+                  pivot.MacdSignChangeTimeUtc <= pivot.OccurrenceTimeUtc ||
+                  pivot.ConfirmationTimeUtc != new[]
+                  {
+                      basePivot.ConfirmationTimeUtc,
+                      pivot.RetracementConfirmationTimeUtc.Value,
+                      pivot.MacdSignChangeTimeUtc.Value
+                  }.Max())) ||
                 (pivot.PreviousOppositePivotId.HasValue &&
-                 (previousOpposite is null || previousOpposite.Kind == pivot.Kind)))
+                 (previousOpposite is null ||
+                  previousOpposite.Level != PivotLevel.Minor ||
+                  previousOpposite.Kind == pivot.Kind ||
+                  previousOpposite.OccurrenceIndex >= pivot.OccurrenceIndex)))
             {
                 throw new ArgumentException("Pivot metadata is inconsistent with its backtest run.", nameof(result));
             }
@@ -409,4 +491,14 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             throw new ArgumentException("Metrics are inconsistent with the result aggregate.", nameof(result));
         }
     }
+
+    private sealed record PivotParameterSnapshot(
+        int LeftWindow,
+        int RightWindow,
+        decimal MinimumRetracement,
+        int MacdFast,
+        int MacdSlow,
+        int MacdSignal,
+        TiePolicy TiePolicy,
+        OutsideBarPolicy OutsideBarPolicy);
 }

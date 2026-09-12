@@ -85,6 +85,26 @@ public sealed class EfBacktestResultStoreTests
     }
 
     [Fact]
+    public async Task SaveAsync_WhenMajorConfirmationEvidenceIsMissing_RejectsBeforeConnecting()
+    {
+        await using var context = CreateContext();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var run = CreateRun(start);
+        var minor = new PivotEvent(
+            Guid.NewGuid(), "JT-PIVOT-001", 1, "BTCUSDT", "M15", PivotKind.High, PivotLevel.Minor,
+            1, 4, start.AddMinutes(15), start.AddHours(1), 10m, null, null);
+        var major = new PivotEvent(
+            Guid.NewGuid(), "JT-PIVOT-001", 1, "BTCUSDT", "M15", PivotKind.High, PivotLevel.Major,
+            1, 4, start.AddMinutes(15), start.AddHours(1), 10m, minor.PivotId, null);
+        var metrics = new PerformanceMetrics(0, 0m, 0m, 0m, 0m, null, 0m, 0, 0m, null, 0m, 0m, TimeSpan.Zero);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new EfBacktestResultStore(context).SaveAsync(
+                new BacktestResult(run, [minor, major], [], [], metrics),
+                CancellationToken.None));
+    }
+
+    [Fact]
     public async Task SaveAsync_WhenRunIsNotCompleted_RejectsBeforeConnecting()
     {
         await using var context = CreateContext();
