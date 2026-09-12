@@ -4,8 +4,8 @@
 
 - Branch: `feature/research-engine`
 - Worktree: `C:/Projects/TradingBot/hermes-research`
-- Last updated: 2026-09-11
-- Active milestone: R3 — JT-PIVOT-001/v1
+- Last updated: 2026-09-12
+- Active milestone: R4 — Metrics Engine
 - Overall status: ACTIVE
 - Main Hermes roadmap status: unchanged
 
@@ -15,8 +15,8 @@
 |---|---|---:|---|---|
 | R1 — Research Foundation | COMPLETE | 2026-09-11 | `d34427d`, `2d2b87c`; 79 Release tests; native PostgreSQL migration, upgrade, immutability, graph, and concurrency checks. | — |
 | R2 — Deterministic Backtest Kernel | COMPLETE | 2026-09-11 | `80985b0`, `10474e3`; 108 Release tests; native PostgreSQL migration and runtime schema verification; final independent review passed. | — |
-| R3 — JT-PIVOT-001/v1 | ACTIVE | — | Existing detector and temporal tests are a substantial precursor; full milestone is now being revalidated. | — |
-| R4 — Metrics Engine | NOT STARTED | — | Existing R-based calculator is partial and lacks required PnL/cost/breakdown metrics. | R3 gate |
+| R3 — JT-PIVOT-001/v1 | COMPLETE | 2026-09-12 | `3fd2293`, `9693b0b`; 120 Release tests; persisted parameter/pivot readback and exact replay; native PostgreSQL graph enforcement; final independent review passed. | — |
+| R4 — Metrics Engine | ACTIVE | — | Existing R-based calculator is partial and lacks required PnL/cost/breakdown metrics. | — |
 | R5 — First End-to-End Experiment | BLOCKED | — | — | R1–R4 plus approved real dataset |
 | R6 — JT-SR-001 | NOT STARTED | — | — | R5 gate and deterministic SR variants |
 | R7 — Range Research | NOT STARTED | — | — | R6 gate and deterministic range variants |
@@ -77,11 +77,31 @@ This baseline validated the pre-R1 isolated engine, JT-PIVOT detector, replay, p
   0 failed, 0 skipped. Build had 0 warnings and 0 errors. Format, EF migration/model consistency,
   `git diff --check`, credential scan, and NuGet vulnerability scan passed.
 
+## Completed R3 evidence
+
+- Kept `JT-PIVOT-001/v1` detector-only and reserved its identity against order-generating strategy
+  adapters; injected intent strategies now carry their own persisted strategy/ruleset attribution.
+- Added parameter-aware exact replay that re-derives the complete event sequence and rejects missing,
+  additional, reordered, fabricated, non-UTC, candle-inconsistent, or invalid graph evidence.
+- Added completed-run evidence readback that reconstructs validated `PivotParameters` and every persisted
+  Minor/Major pivot field for deterministic replay.
+- Mapped both run-scoped pivot self-references in EF and added migration
+  `20260912064544_R3PivotReplayIntegrity` with supporting indexes and legacy-safe graph enforcement.
+- Verified generated Minor/Major persistence/readback/replay, direct invalid graph insertion, referenced
+  Minor update rejection, and preservation of legacy `NOT VALID` reference constraints on native PostgreSQL.
+- Applied the R3 migration to native PostgreSQL database `trading_bot`; directly verified the current
+  migration, graph indexes, trigger, foreign keys, and `research`/`public` schema isolation without
+  exposing connection credentials.
+- Final independent R3 review passed with no security concerns or logic blockers.
+- Final Release verification: Domain 27, Application 69, Infrastructure 24; 120 total passed,
+  0 failed, 0 skipped. Build had 0 warnings and 0 errors. Format, EF migration/model consistency,
+  `git diff --check`, credential scan, and NuGet vulnerability scan passed.
+
 ## Next authorized milestone
 
-R3 — JT-PIVOT-001/v1. Revalidate the existing detector against the approved pivot specification,
-complete any remaining strategy-version/evidence integration, and close the R3 gate without adding
-JT-SR-001, optimization, broker integration, or live execution behavior.
+R4 — Metrics Engine. Revalidate and complete the reusable PnL, R, cost, and deterministic breakdown
+metrics named by the R4 acceptance contract without beginning a real-data experiment, JT-SR-001,
+optimization, broker integration, or live execution behavior.
 
 ## Current non-scope
 
