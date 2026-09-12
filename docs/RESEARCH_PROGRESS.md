@@ -5,7 +5,7 @@
 - Branch: `feature/research-engine`
 - Worktree: `C:/Projects/TradingBot/hermes-research`
 - Last updated: 2026-09-11
-- Active milestone: R2 — Deterministic Backtest Kernel
+- Active milestone: R3 — JT-PIVOT-001/v1
 - Overall status: ACTIVE
 - Main Hermes roadmap status: unchanged
 
@@ -14,8 +14,8 @@
 | Milestone | Status | Completion date | Evidence | Blocker |
 |---|---|---:|---|---|
 | R1 — Research Foundation | COMPLETE | 2026-09-11 | `d34427d`, `2d2b87c`; 79 Release tests; native PostgreSQL migration, upgrade, immutability, graph, and concurrency checks. | — |
-| R2 — Deterministic Backtest Kernel | ACTIVE | — | Existing sequential replay is the starting precursor. | — |
-| R3 — JT-PIVOT-001/v1 | NOT STARTED | — | Existing detector and temporal tests are a substantial precursor; full milestone is revalidated after R2. | R2 gate |
+| R2 — Deterministic Backtest Kernel | COMPLETE | 2026-09-11 | `80985b0`, `10474e3`; 108 Release tests; native PostgreSQL migration and runtime schema verification; final independent review passed. | — |
+| R3 — JT-PIVOT-001/v1 | ACTIVE | — | Existing detector and temporal tests are a substantial precursor; full milestone is now being revalidated. | — |
 | R4 — Metrics Engine | NOT STARTED | — | Existing R-based calculator is partial and lacks required PnL/cost/breakdown metrics. | R3 gate |
 | R5 — First End-to-End Experiment | BLOCKED | — | — | R1–R4 plus approved real dataset |
 | R6 — JT-SR-001 | NOT STARTED | — | — | R5 gate and deterministic SR variants |
@@ -55,11 +55,33 @@ This baseline validated the pre-R1 isolated engine, JT-PIVOT detector, replay, p
   0 skipped. Build had 0 warnings and 0 errors. Format, migration/model consistency, diff checks,
   credential scan, and package vulnerability scan passed.
 
+## Completed R2 evidence
+
+- Added the `deterministic-ohlc-v1` execution model and confirmation-safe `ITradeIntentStrategy` port.
+- Wired generated intents through the production research orchestration path to auditable trades,
+  R outcomes, aggregate metrics, and transactional persistence. JT-PIVOT-001 remains feature-only.
+- Enforced next-candle market entry, expiring limit orders, favorable marketable-open fills, conservative
+  intrabar limit timing, deterministic end-of-data closure, and explicit same-bar stop/target policy.
+- Added deterministic spread, slippage, commission, and swap attribution with reconciled gross/net PnL.
+- Persisted signal/entry/exit sequences and UTC timestamps, order details, requested limit/expiry,
+  reference and adjusted prices, exit/ambiguity decisions, holding bars, costs, R, MFE/MAE,
+  session, and regime.
+- Added run-scoped composite outcome identity and a database FK from outcomes to auditable trades.
+  The FK is `NOT VALID` for non-destructive legacy upgrade while still enforcing new rows.
+- Verified a pre-R1 orphan outcome survives the migration and the transition FK remains unvalidated.
+- Applied migration `20260911202154_R2ExecutionTradeEvidence` to native PostgreSQL database
+  `trading_bot`; verified the expected migration, columns, constraints, run-scoped identity, and
+  `research`/`public` schema isolation without exposing connection credentials.
+- Final independent R2 review passed with no security concerns or logic blockers.
+- Final Release verification: Domain 27, Application 61, Infrastructure 20; 108 total passed,
+  0 failed, 0 skipped. Build had 0 warnings and 0 errors. Format, EF migration/model consistency,
+  `git diff --check`, credential scan, and NuGet vulnerability scan passed.
+
 ## Next authorized milestone
 
-R2 — Deterministic Backtest Kernel. Scope is limited to deterministic event-driven sequencing,
-explicit entry/stop/target/cost contracts, reproducible ambiguity handling, and full trade records.
-No strategy discovery, optimization, broker integration, or live execution is in scope.
+R3 — JT-PIVOT-001/v1. Revalidate the existing detector against the approved pivot specification,
+complete any remaining strategy-version/evidence integration, and close the R3 gate without adding
+JT-SR-001, optimization, broker integration, or live execution behavior.
 
 ## Current non-scope
 
