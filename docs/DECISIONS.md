@@ -386,6 +386,46 @@ Upstream components own candle aggregation and detector execution. Every configu
 
 ---
 
+## ADR-023 — P12 Zone-Anchored FTB Setup Lifecycle and Canonical Identity
+Status: Accepted
+
+Decision:
+Create exactly one DemandFtb/Buy or SupplyFtb/Sell setup for each canonical raw P3 zone at confirmation. Preserve separate Created and Watching events at that timestamp. Trigger only from the exact zone's P4 FirstTouch, reject on its authoritative P3/P4 invalidation before touch, and expire after exactly a configurable number of later closed same-timeframe candles after processing same-close P4 events. Make all terminal P12 states immutable. Derive SetupId from P1/P3/P4/P12-versioned provenance and configuration fingerprints with explicit canonical encoding and SHA-256. Keep P12 analytical-only in TradingBot.Strategy.
+
+Context:
+The roadmap named setup IDs, lifecycle, families, deduplication, and expiry but left their predicates and ownership undefined. The owner approved a minimal zone-anchored FTB baseline and explicitly excluded confluence, scoring, risk, backtesting, execution, and persistence.
+
+Alternatives considered:
+Composite Sweep/CHoCH/Gap/Breakout families, creation only at touch, Retested retriggering, hardcoded M15 roles, wall-clock expiry, expiry before final-bar events, random/database IDs, arbitrary runtime serialization, P11 direction overrides, P13 rejection mutation, and immediate setup persistence.
+
+Reason:
+P3 confirmation and P4 FirstTouch/invalidation are already causal authoritative boundaries. Closed-bar expiry is replayable without wall time. Natural version/config-aware identities make repeated prefix processing idempotent, while frozen transition evidence prevents later snapshots from rewriting history.
+
+Consequences:
+Every P3 raw zone becomes a candidate regardless of confluence or quality; downstream P13 may filter or rank it without mutating P12 history. FirstTouch on the Nth watching candle wins over expiry. Retests and composite evidence require later explicit family contracts. P12 introduces a Strategy project but no schema or migration.
+
+---
+
+## ADR-024 — P3 Complete Source Sequence Provenance for Exact Downstream Validation
+Status: Accepted
+
+Decision:
+Retain an immutable read-only snapshot of the complete canonical source candle sequence in every SupplyDemandResult, including empty and zero-zone results. ZoneFreshnessResult continues to reference the exact originating P3 result. P12 compares its entire supplied stream logically and positionally against this retained provenance and does not rerun P3 or P4.
+
+Context:
+P12 must prove that supplied P3/P4 facts originate from its exact candle stream. Existing zone/event provenance could establish membership when zones existed, but an unrelated empty result was indistinguishable from the correct empty or zero-zone result.
+
+Alternatives considered:
+A new stream hash contract, rerunning P3/P4 inside Strategy, weakening validation for empty results, or trusting caller pairing without auditable evidence.
+
+Reason:
+Direct source retention is the smallest transparent additive provenance contract. Logical sequence comparison covers identity, order, timestamps, and all canonical candle values without introducing another fingerprint scheme or duplicating analysis in Strategy.
+
+Consequences:
+P3 results retain an additional read-only candle-reference array. Detection, zone identity, availability, P4 behavior, persistence, and all prior analytical outcomes remain unchanged. No schema or migration is introduced.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

@@ -112,7 +112,9 @@ snapshots plus append-only Activated, FirstTouch, Retested, GapThrough, and
 Invalidated events. Touches are distinct armed return episodes, not intersecting
 candle counts. Raw zone candidates are never destructively merged; overlap
 components and nesting remain separate analytical relationships. P4 persists
-zone snapshots and events with full detector provenance.
+zone snapshots and events with full detector provenance. `SupplyDemandResult`
+also retains an immutable read-only snapshot of every canonical source candle,
+including empty and zero-zone inputs; P4 references that originating P3 result.
 
 ## Gap
 
@@ -244,27 +246,24 @@ and are not persisted.
 
 ## Setup
 
-Fields:
-- SetupId
-- Symbol
-- CreatedAt
-- Direction
-- SetupType
-- PrimaryZoneId
-- State
-- ExpiresAt
-- Evidence snapshot
-- FeatureVersion
-- StrategyVersion
+P12 creates an immutable `SetupCandidate` for each canonical raw P3 zone on one
+configured timeframe. Families are exactly DemandFtb/Buy and SupplyFtb/Sell.
+`SetupId` is a strong lowercase SHA-256 value object derived from canonical source
+identity, complete instrument/timeframe and natural zone provenance, family,
+direction, P1/P3/P4 versions/options, the P12 definition version, and canonical
+P12 configuration fingerprint. It never uses a database ID, runtime identity, or
+current time.
 
-State:
-Created
-Watching
-Triggered
-Rejected
-Expired
-Executed
-Completed
+`SetupSnapshot` states are Watching, Triggered, Rejected, and Expired. Immutable
+`SetupLifecycleEvent` facts include separate Created and Watching events at the
+same P3 confirmation timestamp, followed by at most one terminal Triggered,
+Rejected, or Expired event. Executed and Completed remain downstream concepts and
+are not P12 states.
+
+Each transition owns immutable `SetupEvidence` containing the raw P3 zone,
+relevant P4 event when applicable, exact source candle/availability, instrument,
+provider/source version, P1/P3/P4/P12 versions, effective P3/P1/P12 options, and
+the configuration fingerprint. P12 outputs are analytical and are not persisted.
 
 ## Decision
 

@@ -14,7 +14,7 @@ public static class SupplyDemandZoneAnalyzer
         var featureSeries = CandleFeatureCalculator.Calculate(candles, options.FeatureOptions);
         if (candles.Count == 0)
         {
-            return CreateResult(options, [], [], [], []);
+            return CreateResult(candles, options, [], [], [], []);
         }
 
         var zones = DetectZones(candles, featureSeries.Points, options);
@@ -77,6 +77,7 @@ public static class SupplyDemandZoneAnalyzer
         }
 
         return CreateResult(
+            candles,
             options,
             zones,
             lifecycleEvents,
@@ -278,6 +279,7 @@ public static class SupplyDemandZoneAnalyzer
         left.LowerBound <= right.UpperBound && right.LowerBound <= left.UpperBound;
 
     private static SupplyDemandResult CreateResult(
+        IReadOnlyList<Candle> sourceCandles,
         SupplyDemandOptions options,
         IEnumerable<SupplyDemandZone> zones,
         IEnumerable<ZoneLifecycleEvent> lifecycleEvents,
@@ -285,6 +287,7 @@ public static class SupplyDemandZoneAnalyzer
         IEnumerable<NestedZoneRelationship> nestedRelationships) =>
         new(
             options,
+            Array.AsReadOnly(sourceCandles.ToArray()),
             Array.AsReadOnly(zones.ToArray()),
             Array.AsReadOnly(lifecycleEvents.ToArray()),
             Array.AsReadOnly(mergeSnapshots.ToArray()),

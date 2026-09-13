@@ -1,3 +1,4 @@
+using System.Collections;
 using TradingBot.Analysis;
 using TradingBot.Domain;
 
@@ -356,6 +357,38 @@ public sealed class SupplyDemandZoneAnalyzerTests
         Assert.True(((ICollection<ZoneMergeSnapshot>)result.MergeSnapshots).IsReadOnly);
         Assert.True(((ICollection<NestedZoneRelationship>)result.NestedRelationships).IsReadOnly);
         Assert.True(((ICollection<Candle>)result.Zones[0].BaseCandles).IsReadOnly);
+    }
+
+    [Fact]
+    public void Analyze_RetainsExactReadOnlyCanonicalSourceSequence()
+    {
+        var candles = CreatePattern(false, true);
+
+        var result = SupplyDemandZoneAnalyzer.Analyze(candles, Options());
+
+        Assert.Equal(candles, result.SourceCandles);
+        Assert.NotSame(candles, result.SourceCandles);
+        Assert.True(((ICollection<Candle>)result.SourceCandles).IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => ((IList)result.SourceCandles).Clear());
+        var retainedFirst = result.SourceCandles[0];
+        candles[0] = candles[1];
+        Assert.Same(retainedFirst, result.SourceCandles[0]);
+    }
+
+    [Fact]
+    public void Analyze_ZeroZoneAndEmptyResultsStillRetainCanonicalSourceSequence()
+    {
+        var zeroZoneCandles = CreatePattern(false, true)[..2];
+
+        var zeroZone = SupplyDemandZoneAnalyzer.Analyze(zeroZoneCandles, Options());
+        var empty = SupplyDemandZoneAnalyzer.Analyze([], Options());
+
+        Assert.Empty(zeroZone.Zones);
+        Assert.Equal(zeroZoneCandles, zeroZone.SourceCandles);
+        Assert.True(((ICollection<Candle>)zeroZone.SourceCandles).IsReadOnly);
+        Assert.Empty(empty.Zones);
+        Assert.Empty(empty.SourceCandles);
+        Assert.True(((ICollection<Candle>)empty.SourceCandles).IsReadOnly);
     }
 
     [Fact]

@@ -115,12 +115,14 @@ public sealed class SupplyDemandResult
 {
     internal SupplyDemandResult(
         SupplyDemandOptions options,
+        IReadOnlyList<Candle> sourceCandles,
         IReadOnlyList<SupplyDemandZone> zones,
         IReadOnlyList<ZoneLifecycleEvent> lifecycleEvents,
         IReadOnlyList<ZoneMergeSnapshot> mergeSnapshots,
         IReadOnlyList<NestedZoneRelationship> nestedRelationships)
     {
         Options = options;
+        SourceCandles = sourceCandles;
         Zones = zones;
         LifecycleEvents = lifecycleEvents;
         MergeSnapshots = mergeSnapshots;
@@ -134,6 +136,8 @@ public sealed class SupplyDemandResult
     public string CandleFeatureDefinitionVersion => CandleFeatureSeries.CurrentDefinitionVersion;
 
     public SupplyDemandOptions Options { get; }
+
+    public IReadOnlyList<Candle> SourceCandles { get; }
 
     public IReadOnlyList<SupplyDemandZone> Zones { get; }
 

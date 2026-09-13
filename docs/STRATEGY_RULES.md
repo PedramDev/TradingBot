@@ -85,6 +85,9 @@ P3 definition version: `P3.SUPPLY_DEMAND.V1`.
 - Demand invalidates on the first later strict close below Distal; Supply on strict close above Distal. Equality and wick-only penetration do not invalidate.
 - Same-type Active intervals overlap/touch inclusively. A newly active zone emits a non-destructive transitive merge snapshot; raw zones remain unchanged.
 - Proper same-type containment emits a nested relationship; equal intervals are not nesting.
+- Every result retains an immutable read-only copy of the complete canonical input
+  candle sequence, including empty and zero-zone results. This is additive
+  provenance and does not alter detection, identity, or availability.
 - Touch count, freshness, FTB, weakening, and expiry remain P4 concerns.
 
 Defaults are configurable research hypotheses, not validated market facts.
@@ -243,6 +246,35 @@ P11 definition version: `P11.MULTI_TIMEFRAME_CONTEXT.V1`.
 - P11 is factual context only. Agreement requirements, counter-trend permission,
   weighting, signals, setup detection, persistence, scoring, backtesting, and
   execution are downstream concerns.
+
+## Setup Detection — DEFINED FTB CANDIDATES
+
+P12 definition version: `P12.SETUP_DETECTION.V1`.
+
+- P12 runs on one explicit configured timeframe and consumes only canonical closed
+  candles plus canonical P3/P4 outputs from that same stream. It never resamples.
+- P12 compares every supplied candle value and position against P3's retained
+  complete source sequence and never reruns P3/P4. Historical lifecycle validation
+  uses only P3/P4 facts available by the requested UTC boundary.
+- Every raw P3 Demand zone creates one `DemandFtb` Buy setup and every raw Supply
+  zone creates one `SupplyFtb` Sell setup at authoritative confirmation.
+- Created and Watching are separate lifecycle events at the same confirmation
+  timestamp. A matching P4 FirstTouch triggers once. Retested never creates or
+  retriggers an FTB setup.
+- A matching authoritative P3/P4 invalidation before FirstTouch rejects the setup.
+  Triggered, Rejected, and Expired are terminal within P12.
+- `MaxWatchingBars` is positive and configurable. Candles 1 through N after zone
+  confirmation are the watching window; confirmation is excluded. P4 events are
+  processed before expiry, so FirstTouch on candle N triggers instead of expiring.
+- Setup IDs are deterministic lowercase SHA-256 identities over explicit canonical
+  source, instrument, timeframe, natural zone provenance, family/direction,
+  P1/P3/P4/P12 versions, and effective versioned P12 configuration.
+- Each transition freezes only its event-time P3/P4/candle provenance, versions,
+  source identity, and effective options. Replay and historical reconstruction do
+  not duplicate or rewrite prior facts.
+- Sweep/CHoCH/Gap/Breakout families, P11/confluence interpretation, hard filters,
+  scores, ranking, NO_TRADE, risk, execution, backtesting, and persistence are not
+  P12 behavior.
 
 ## Market Regime — P7 baseline
 

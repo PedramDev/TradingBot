@@ -131,13 +131,19 @@ Pure/deterministic analytical logic:
 - approach/compression
 
 ### TradingBot.Strategy
-- setup generation
+- pure deterministic P12 setup generation from Analysis outputs
+- immutable setup snapshots/events and canonical setup identity
 - hard filters
 - scoring
 - ranking
 - decision
 - risk/reward gate
 - reason codes
+
+The initial Strategy implementation is analytical-only and depends on Domain and
+Analysis. It does not reference Infrastructure, EF Core, PostgreSQL, P11 context,
+backtesting, execution, or risk construction. Persistence remains a later explicit
+contract.
 
 ### TradingBot.Backtesting
 - sequential event engine

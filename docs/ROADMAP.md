@@ -135,13 +135,13 @@ Status: COMPLETE
 - conflict representation
 
 ## P12 — Setup Detection
-Status: BLOCKED
+Status: COMPLETE
 
-- setup IDs
-- setup lifecycle
-- setup families
-- signal deduplication
-- expiry
+- canonical version/config-sensitive setup IDs
+- Created/Watching/Triggered/Rejected/Expired lifecycle
+- DemandFtb and SupplyFtb families
+- deterministic lifecycle deduplication
+- exact closed-bar expiry
 
 ## P13 — Hard Filters + Scoring + NO_TRADE
 Status: BLOCKED

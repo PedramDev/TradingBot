@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\src\TradingBot.MarketData\TradingBot.MarketData.csproj" />
     <ProjectReference Include="..\..\src\TradingBot.Infrastructure\TradingBot.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\TradingBot.Analysis\TradingBot.Analysis.csproj" />
+    <ProjectReference Include="..\..\src\TradingBot.Strategy\TradingBot.Strategy.csproj" />
   </ItemGroup>
 
 </Project>
