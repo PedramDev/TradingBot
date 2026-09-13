@@ -126,7 +126,7 @@ Status: COMPLETE
 - separate departure/approach scores
 
 ## P11 — Multi-Timeframe Context
-Status: BLOCKED
+Status: COMPLETE
 
 - 15m entry
 - 1h structure

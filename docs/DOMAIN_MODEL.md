@@ -227,6 +227,21 @@ The containing result retains P1/P3/P4/P10 versions and effective P3/P10
 options. Unavailable and zero-denominator metrics remain typed. No combined score
 or class is part of the model, and P10 outputs are not persisted.
 
+## MultiTimeframeContextResult
+
+P11 creates one immutable `TimeframeContextSlice` for every explicitly configured
+timeframe at a UTC as-of timestamp. A slice distinguishes Available from
+InsufficientData and Bullish/Bearish/Neutral from Missing. It preserves the latest
+closed candle, P7 regime point, selected-degree confirmed P2 high/low, P2 state
+transition/event, and event-time-safe latest P6 lifecycle event per level ID whose
+authoritative availability is at or before the as-of boundary.
+
+The aggregate relationship is only AlignedBullish, AlignedBearish, Mixed, Neutral,
+or InsufficientData. It does not encode precedence, voting, weights, or a signal.
+Slices retain canonical references, source/state availability, upstream and P11
+definition versions, and effective P2/P6/P7 options. P11 outputs are analytical
+and are not persisted.
+
 ## Setup
 
 Fields:

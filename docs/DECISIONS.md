@@ -366,6 +366,26 @@ Immediate returns may be InsufficientHistory. Net movement and average speed are
 
 ---
 
+## ADR-022 — P11 Independent Point-in-Time Context Slices without Precedence
+Status: Accepted
+
+Decision:
+Construct one immutable slice for each explicitly configured, strictly duration-ordered timeframe from canonical closed candles and already-computed P2, P6, and P7 outputs. Select only objects with authoritative availability at or before the requested UTC as-of timestamp. P7 is the sole aggregate directional source. Preserve Missing separately from Neutral and classify only AlignedBullish, AlignedBearish, Mixed, Neutral, or InsufficientData. Reconstruct P6 state from event-time lifecycle events rather than final snapshots. Expose canonical references, versions, effective options, and availability provenance; do not persist P11 output.
+
+Context:
+P11 required exact anti-lookahead semantics, explicit missing/conflict behavior, and a decision on whether timeframe magnitude, majority, or higher-timeframe state overrides other contexts. The owner approved independent factual slices with no implicit precedence or resolution.
+
+Alternatives considered:
+Hardcoded M15/H1/H4 timeframes, P11-owned resampling, higher-timeframe dominance, majority voting, neutral-as-missing, forward-filling unknown state, inferring direction from P2/P6 when P7 is absent, consuming final P6 snapshots, and producing a strategy signal.
+
+Reason:
+Explicit configured sources preserve reuse and prevent hidden timeframe assumptions. Authoritative availability filtering and event-time P6 reconstruction prevent historical leakage. A first-class Mixed result preserves contradictory evidence for downstream strategy rules without silently deciding how it should trade.
+
+Consequences:
+Upstream components own candle aggregation and detector execution. Every configured timeframe must provide a valid P7 directional state or aggregate context is InsufficientData. Neutral slices do not conflict, and no count or magnitude creates precedence. P11 is analytical-only and introduces no schema change.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

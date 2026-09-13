@@ -219,6 +219,31 @@ P10 definition version: `P10.APPROACH_QUALITY.V1`.
 - P10 emits no composite approach score, quality label, gate, setup, MTF context,
   persistence, backtest, or execution decision.
 
+## Multi-Timeframe Context — DEFINED FACTUAL CONTEXT
+
+P11 definition version: `P11.MULTI_TIMEFRAME_CONTEXT.V1`.
+
+- Context uses only an explicit, unique, strictly duration-ordered configured
+  timeframe set. The set is not hardcoded and ordering grants no precedence.
+- P11 consumes canonical closed candles and already-computed P2, P6, and P7
+  outputs. It never resamples, reruns detectors, or synthesizes missing state.
+- At evaluation time T, every selected candle/state/event must satisfy its
+  authoritative `AvailableAtUtc <= T`; equality is visible.
+- P7 BullTrend/BearTrend map to Bullish/Bearish. Transition/Range map to Neutral.
+  Missing or InsufficientHistory maps to Missing, never Neutral.
+- Any configured slice missing a valid directional state yields InsufficientData.
+  Otherwise all directional slices bullish yields AlignedBullish, all bearish
+  yields AlignedBearish, both present yields Mixed, and none yields Neutral.
+- Neutral does not conflict. Counts, timeframe magnitude, and configured ordering
+  never vote, override, weight, or resolve a conflict.
+- Slices preserve the latest closed candle, selected-degree confirmed P2 high/low,
+  latest P2 transition/event, and latest event-time-safe P6 event per level ID.
+- P6 final snapshots are not used for historical reconstruction because their
+  state or equal-pool geometry may include later information.
+- P11 is factual context only. Agreement requirements, counter-trend permission,
+  weighting, signals, setup detection, persistence, scoring, backtesting, and
+  execution are downstream concerns.
+
 ## Market Regime — P7 baseline
 
 Trend and volatility are orthogonal closed-candle dimensions. Trend uses only
