@@ -426,6 +426,26 @@ P3 results retain an additional read-only candle-reference array. Detection, zon
 
 ---
 
+## ADR-025 — P13 Point-in-Time Decisions with Additive P9/P10/P11 Provenance
+Status: Accepted
+
+Decision:
+Evaluate only P12 Triggered setups at their exact P4 FirstTouch availability timestamp. Require exact-P4-consuming P9/P10 paths, a future-free P9 touch-time observation, and an explicit P11 Instrument/Provider/SourceVersion manifest retained even on missing slices. Use P11 only as the approved directional hard gate. Score exactly one explicitly configured metric from each of Zone, Reaction, and Approach with complete explicit mappings and weights summing exactly to 100. Emit immutable Buy/Sell/NoTrade decisions, canonical source/config/version-aware identities, fixed reason codes, and deterministic source-isolated ranks. Keep all changes analytical and in memory.
+
+Context:
+P13 needed deterministic timing, evidence association, missingness, scoring, ranking, and identity rules. Pre-implementation review found that final P9 snapshots can contain later lifecycle state, P9/P10 legacy paths independently reconstruct P4, and P11 missing slices lacked source identity. The owner approved narrowly scoped additive provenance paths and prohibited implicit metric-direction hypotheses.
+
+Alternatives considered:
+Waiting for terminal P9 state, reading final P9 snapshots at historical touch time, trusting logically similar independently reconstructed P4 results, treating missing P11 provenance as context missing, weighting P11 as a score, hardcoding favorable metric direction, allowing multiple correlated contributors per family, implicit clamp/interpolation/imputation, ranking mixed sources, runtime JSON identity, and adding persistence.
+
+Reason:
+Touch-time evidence and strict manifested provenance prevent look-ahead and accidental cross-dataset joins. One metric per family is the V1 correlation safeguard. Explicit complete mappings separate research hypotheses from formulas. Canonical encoding and deterministic rank keys make replay auditable without CLR or serializer dependence.
+
+Consequences:
+P9/P10/P11 retain backward-compatible paths, while P13 accepts only provenance-safe results. Missing manifested context is a valid context-missing NoTrade; absent or mismatched manifests throw. P13 does not reverse P12 direction, mutate lifecycle, produce risk/trade plans, or persist. Mapping and weight choices remain versioned research configuration requiring later empirical validation.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

@@ -119,6 +119,45 @@ public sealed class MultiTimeframeContextBuilderTests
         Assert.Empty(missing.LiquidityStates);
     }
 
+    [Fact]
+    public void Build_ExplicitManifestIsRetainedByResultAndMissingSlices()
+    {
+        var options = new MultiTimeframeContextOptions([Timeframe.M15, Timeframe.H1]);
+        var source = CreateSource(Timeframe.M15, TrendFixture.Bullish);
+        var manifest = new ContextSourceIdentity(
+            Instrument,
+            new DataProviderId("BINANCE"),
+            "V1");
+
+        var result = MultiTimeframeContextBuilder.Build([source], options, AsOfUtc, manifest);
+
+        Assert.Equal(manifest, result.SourceIdentity);
+        Assert.All(result.Slices, value => Assert.Equal(manifest, value.SourceIdentity));
+        Assert.Equal(TimeframeContextSliceStatus.InsufficientData, result.Slices[1].Status);
+        Assert.Null(result.Slices[1].LatestClosedCandle);
+        Assert.Equal(MultiTimeframeRelationship.InsufficientData, result.Relationship);
+    }
+
+    [Fact]
+    public void Build_ExplicitManifestRejectsEverySourceIdentityMismatch()
+    {
+        var source = CreateSource(Timeframe.M15, TrendFixture.Bullish);
+        var options = new MultiTimeframeContextOptions([Timeframe.M15]);
+
+        Assert.Throws<ArgumentException>(() => MultiTimeframeContextBuilder.Build(
+            [source], options, AsOfUtc,
+            new ContextSourceIdentity(
+                new Instrument("BINANCE", "ETHUSDT", "ETH", "USDT", "SPOT"),
+                new DataProviderId("BINANCE"),
+                "V1")));
+        Assert.Throws<ArgumentException>(() => MultiTimeframeContextBuilder.Build(
+            [source], options, AsOfUtc,
+            new ContextSourceIdentity(Instrument, new DataProviderId("KRAKEN"), "V1")));
+        Assert.Throws<ArgumentException>(() => MultiTimeframeContextBuilder.Build(
+            [source], options, AsOfUtc,
+            new ContextSourceIdentity(Instrument, new DataProviderId("BINANCE"), "V2")));
+    }
+
     internal static MultiTimeframeContextResult Build(params TimeframeContextSource[] sources)
     {
         var options = new MultiTimeframeContextOptions(sources

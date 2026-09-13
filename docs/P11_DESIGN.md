@@ -21,6 +21,8 @@ P11 accepts zero or one `TimeframeContextSource` per configured timeframe. Unexp
 
 P11 never derives one source from another. Missing sources or outputs remain missing. Non-empty sources across timeframes must identify the same instrument, provider, and source version. Every referenced candle must match its declared timeframe.
 
+An additive provenance-safe construction path requires an immutable `ContextSourceIdentity` manifest containing Instrument, Provider, and SourceVersion. The result and every configured slice retain the manifest, including missing slices. Every non-empty source stream must match it exactly. A manifest mismatch is invalid input. The legacy manifest-less path remains available for backward compatibility but is not valid P13 input.
+
 ## As-of construction
 
 The evaluation timestamp `T` must be UTC. Every selection uses `AvailableAtUtc <= T`; equality is visible.
@@ -47,6 +49,8 @@ P7 observable trend is the sole aggregate directional source; P11 does not infer
 - absent P7 point or `InsufficientHistory` -> `Missing`.
 
 Missing/unknown is not neutral. A slice is `Available` when its direction is Bullish, Bearish, or Neutral; otherwise it is `InsufficientData`. Optional P2/P6 absence does not invalidate an otherwise available directional slice.
+
+An explicit manifest never synthesizes missing candles or state. A configured timeframe with no source remains an `InsufficientData`/`Missing` slice while retaining its configured timeframe and manifest identity.
 
 ## Aggregate relationship
 

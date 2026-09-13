@@ -10,10 +10,34 @@ public static class ZoneReactionAnalyzer
     {
         ArgumentNullException.ThrowIfNull(candles);
         options ??= new ZoneReactionOptions();
+        var freshness = ZoneFreshnessAnalyzer.Analyze(candles, options.SupplyDemandOptions);
+        return AnalyzeCore(candles, freshness, options);
+    }
+
+    public static ZoneReactionResult Analyze(
+        IReadOnlyList<Candle> candles,
+        ZoneFreshnessResult freshness,
+        ZoneReactionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(candles);
+        ArgumentNullException.ThrowIfNull(freshness);
+        ArgumentNullException.ThrowIfNull(options);
+        AnalysisProvenanceValidator.ValidateFreshness(
+            candles,
+            freshness,
+            options.SupplyDemandOptions,
+            nameof(freshness));
+        return AnalyzeCore(candles, freshness, options);
+    }
+
+    private static ZoneReactionResult AnalyzeCore(
+        IReadOnlyList<Candle> candles,
+        ZoneFreshnessResult freshness,
+        ZoneReactionOptions options)
+    {
         var features = CandleFeatureCalculator.Calculate(
             candles,
             options.SupplyDemandOptions.FeatureOptions);
-        var freshness = ZoneFreshnessAnalyzer.Analyze(candles, options.SupplyDemandOptions);
         var touchEvents = freshness.Events
             .Where(IsTouch)
             .OrderBy(value => value.AvailableAtUtc)
@@ -21,6 +45,7 @@ public static class ZoneReactionAnalyzer
             .ThenBy(value => value.TouchOrdinal)
             .ToArray();
         var reactions = new List<ZoneReactionSnapshot>(touchEvents.Length);
+        var touchObservations = new List<ZoneReactionTouchObservation>(touchEvents.Length);
         var events = new List<ZoneReactionEvent>();
 
         for (var touchIndex = 0; touchIndex < touchEvents.Length; touchIndex++)
@@ -33,6 +58,19 @@ public static class ZoneReactionAnalyzer
                 ? feature.LowerWickRange
                 : feature.UpperWickRange;
             var closeLocation = DirectionalCloseLocation(touch.Zone, touch.Trigger);
+            var touchStreak = IsInside(touch.Zone, touch.Trigger.Close) ? 1 : 0;
+            var immediateClassification = IsRejection(interaction, wickRange, closeLocation, options)
+                ? ZoneReactionState.Rejected
+                : touchStreak >= options.AcceptanceConsecutiveCloses
+                    ? ZoneReactionState.Accepted
+                    : ZoneReactionState.Pending;
+            touchObservations.Add(new ZoneReactionTouchObservation(
+                options,
+                interaction,
+                wickRange,
+                closeLocation,
+                touchStreak,
+                immediateClassification));
             events.Add(new ZoneReactionEvent(
                 interaction,
                 ZoneReactionEventKind.Created,
@@ -59,7 +97,7 @@ public static class ZoneReactionAnalyzer
             }
 
             var state = ZoneReactionState.Pending;
-            var streak = IsInside(touch.Zone, touch.Trigger.Close) ? 1 : 0;
+            var streak = touchStreak;
             DateTimeOffset? terminalAt = null;
             if (streak >= options.AcceptanceConsecutiveCloses)
             {
@@ -142,6 +180,7 @@ public static class ZoneReactionAnalyzer
         return new ZoneReactionResult(
             options,
             freshness,
+            Array.AsReadOnly(touchObservations.ToArray()),
             Array.AsReadOnly(reactions.ToArray()),
             Array.AsReadOnly(events
                 .OrderBy(value => value.AvailableAtUtc)

@@ -47,6 +47,29 @@ public sealed record ZoneReactionSnapshot(
     int InsideCloseStreak,
     DateTimeOffset? TerminalAtUtc);
 
+public sealed record ZoneReactionTouchObservation(
+    ZoneReactionOptions Options,
+    ZoneInteraction Interaction,
+    FeatureValue DirectionalWickRange,
+    FeatureValue DirectionalCloseLocation,
+    int InsideCloseStreak,
+    ZoneReactionState Classification)
+{
+    public string CandleFeatureDefinitionVersion => CandleFeatureSeries.CurrentDefinitionVersion;
+
+    public string SupplyDemandDefinitionVersion => SupplyDemandResult.CurrentDefinitionVersion;
+
+    public string ZoneFreshnessDefinitionVersion => ZoneFreshnessResult.CurrentDefinitionVersion;
+
+    public string ZoneReactionDefinitionVersion => ZoneReactionResult.CurrentDefinitionVersion;
+
+    public ZoneMetric PenetrationFraction => Interaction.PenetrationFraction;
+
+    public DateTimeOffset AvailableAtUtc => Interaction.AvailableAtUtc;
+
+    public DateTimeOffset? TerminalAtUtc => null;
+}
+
 public sealed record ZoneReactionEvent(
     ZoneInteraction Interaction,
     ZoneReactionEventKind Kind,
@@ -62,11 +85,13 @@ public sealed class ZoneReactionResult
     internal ZoneReactionResult(
         ZoneReactionOptions options,
         ZoneFreshnessResult freshness,
+        IReadOnlyList<ZoneReactionTouchObservation> touchObservations,
         IReadOnlyList<ZoneReactionSnapshot> reactions,
         IReadOnlyList<ZoneReactionEvent> events)
     {
         Options = options;
         Freshness = freshness;
+        TouchObservations = touchObservations;
         Reactions = reactions;
         Events = events;
     }
@@ -84,6 +109,8 @@ public sealed class ZoneReactionResult
     public ZoneReactionOptions Options { get; }
 
     public ZoneFreshnessResult Freshness { get; }
+
+    public IReadOnlyList<ZoneReactionTouchObservation> TouchObservations { get; }
 
     public IReadOnlyList<ZoneReactionSnapshot> Reactions { get; }
 

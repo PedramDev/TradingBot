@@ -49,6 +49,77 @@ public sealed class ZoneReactionAnalyzerTests
         Assert.Equal(ZoneReactionEventKind.Accepted, result.Events[^1].Kind);
     }
 
+    [Fact]
+    public void Analyze_ExplicitFreshnessRetainsExactP4AndFreezesTouchTimeObservation()
+    {
+        var candles = CreateCandles(
+            (9m, 10m, 4m, 5m),
+            (7m, 10m, 6m, 8m),
+            (8m, 14m, 7m, 13m),
+            (13m, 14m, 7m, 8m),
+            (8m, 9m, 7m, 7.5m));
+        var options = Options();
+        var freshness = ZoneFreshnessAnalyzer.Analyze(candles, options.SupplyDemandOptions);
+
+        var result = ZoneReactionAnalyzer.Analyze(candles, freshness, options);
+
+        Assert.Same(freshness, result.Freshness);
+        var observation = Assert.Single(result.TouchObservations);
+        Assert.Same(options, observation.Options);
+        Assert.Same(
+            freshness.Events.Single(value => value.Kind == ZoneFreshnessEventKind.FirstTouch),
+            observation.Interaction.Touch);
+        Assert.Equal(candles[3].CloseTimeUtc, observation.AvailableAtUtc);
+        Assert.Equal(ZoneReactionState.Pending, observation.Classification);
+        Assert.Equal(1, observation.InsideCloseStreak);
+        Assert.InRange(observation.InsideCloseStreak, 0, 1);
+        Assert.Equal(ZoneReactionState.Accepted, Assert.Single(result.Reactions).State);
+        Assert.Equal(1, observation.InsideCloseStreak);
+        Assert.Null(observation.TerminalAtUtc);
+    }
+
+    [Fact]
+    public void Analyze_ExplicitFreshnessRejectsSourceOrOptionMismatch()
+    {
+        var candles = CreateCandles(
+            (9m, 10m, 4m, 5m),
+            (7m, 10m, 6m, 8m),
+            (8m, 14m, 7m, 13m));
+        var options = Options();
+        var freshness = ZoneFreshnessAnalyzer.Analyze(candles, options.SupplyDemandOptions);
+
+        Assert.Throws<ArgumentException>(() => ZoneReactionAnalyzer.Analyze(
+            candles[..^1],
+            freshness,
+            options));
+        Assert.Throws<ArgumentException>(() => ZoneReactionAnalyzer.Analyze(
+            candles,
+            freshness,
+            new ZoneReactionOptions(
+                new SupplyDemandOptions(new CandleFeatureOptions(2, 1)))));
+    }
+
+    [Fact]
+    public void Analyze_LaterInvalidationDoesNotMutateTouchTimeObservation()
+    {
+        var candles = CreateCandles(
+            (9m, 10m, 4m, 5m),
+            (7m, 10m, 6m, 8m),
+            (8m, 14m, 7m, 13m),
+            (13m, 14m, 7m, 8m),
+            (8m, 9m, 4m, 5m));
+        var options = Options();
+        var freshness = ZoneFreshnessAnalyzer.Analyze(candles, options.SupplyDemandOptions);
+
+        var result = ZoneReactionAnalyzer.Analyze(candles, freshness, options);
+
+        var observation = Assert.Single(result.TouchObservations);
+        Assert.Equal(ZoneReactionState.Pending, observation.Classification);
+        Assert.Equal(1, observation.InsideCloseStreak);
+        Assert.Equal(ZoneReactionState.Invalidated, Assert.Single(result.Reactions).State);
+        Assert.Null(observation.TerminalAtUtc);
+    }
+
     private static ZoneReactionOptions Options(
         decimal minimumRejectionWickRange = 0.5m,
         decimal minimumRejectionCloseLocation = 0.75m,

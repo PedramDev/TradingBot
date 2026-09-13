@@ -144,7 +144,7 @@ Status: COMPLETE
 - exact closed-bar expiry
 
 ## P13 — Hard Filters + Scoring + NO_TRADE
-Status: BLOCKED
+Status: COMPLETE
 
 - hard gates
 - score families

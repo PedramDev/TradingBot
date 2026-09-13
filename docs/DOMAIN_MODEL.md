@@ -268,14 +268,21 @@ the configuration fingerprint. P12 outputs are analytical and are not persisted.
 ## Decision
 
 Fields:
+- DecisionId
 - SetupId
-- Timestamp
+- DecisionTimestamp
 - DecisionType: Buy/Sell/NoTrade
 - HardFilterResults
-- ScoreComponents
+- ZoneScore / ReactionScore / ApproachScore / TotalScore (nullable when gated)
+- MinimumAcceptanceScore
 - ReasonCodes
-- ConfigVersion
-- StrategyVersion
+- Rank (accepted decisions only)
+- Instrument / Provider / SourceVersion / EntryTimeframe
+- ConfigurationFingerprint / DefinitionVersion
+- Frozen touch-time P9, exact-touch P10, and point-in-time P11 audit evidence
+- Complete selected metric statuses, mappings, weights, and effective upstream options
+
+P13 creates one decision only for a P12 Triggered event at its exact P4 FirstTouch availability timestamp. `NoTrade` is a final P13 analytical outcome and never mutates P12. DecisionId is a canonical SHA-256 identity over setup/time, P13 configuration, relevant upstream versions/options, manifested context, and frozen selected evidence. Ranking is deterministic and source-batch isolated. P13 decisions are in-memory only.
 
 ## TradePlan
 

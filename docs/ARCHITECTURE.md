@@ -141,7 +141,10 @@ Pure/deterministic analytical logic:
 - reason codes
 
 The initial Strategy implementation is analytical-only and depends on Domain and
-Analysis. It does not reference Infrastructure, EF Core, PostgreSQL, P11 context,
+Analysis. P12 owns deterministic setup lifecycles. P13 consumes provenance-safe
+P9/P10 evidence and manifested point-in-time P11 context to apply a directional
+hard gate, explicit three-family scoring, NoTrade reasons, and source-isolated
+ranking. Strategy does not reference Infrastructure, EF Core, PostgreSQL,
 backtesting, execution, or risk construction. Persistence remains a later explicit
 contract.
 

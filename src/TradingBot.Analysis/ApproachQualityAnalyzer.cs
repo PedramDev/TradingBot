@@ -10,10 +10,34 @@ public static class ApproachQualityAnalyzer
     {
         ArgumentNullException.ThrowIfNull(candles);
         options ??= new ApproachQualityOptions();
+        var freshness = ZoneFreshnessAnalyzer.Analyze(candles, options.SupplyDemandOptions);
+        return AnalyzeCore(candles, freshness, options);
+    }
+
+    public static ApproachQualityResult Analyze(
+        IReadOnlyList<Candle> candles,
+        ZoneFreshnessResult freshness,
+        ApproachQualityOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(candles);
+        ArgumentNullException.ThrowIfNull(freshness);
+        ArgumentNullException.ThrowIfNull(options);
+        AnalysisProvenanceValidator.ValidateFreshness(
+            candles,
+            freshness,
+            options.SupplyDemandOptions,
+            nameof(freshness));
+        return AnalyzeCore(candles, freshness, options);
+    }
+
+    private static ApproachQualityResult AnalyzeCore(
+        IReadOnlyList<Candle> candles,
+        ZoneFreshnessResult freshness,
+        ApproachQualityOptions options)
+    {
         var features = CandleFeatureCalculator.Calculate(
             candles,
             options.SupplyDemandOptions.FeatureOptions);
-        var freshness = ZoneFreshnessAnalyzer.Analyze(candles, options.SupplyDemandOptions);
         var touches = freshness.Events
             .Where(value => value.Kind is
                 ZoneFreshnessEventKind.FirstTouch or ZoneFreshnessEventKind.Retested)

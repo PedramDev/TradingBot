@@ -16,16 +16,43 @@ public static class MultiTimeframeContextBuilder
             throw new ArgumentException("The context as-of timestamp must be UTC.", nameof(asOfUtc));
         }
 
-        var sourcesByTimeframe = ValidateSources(sources, options);
+        return BuildCore(sources, options, asOfUtc, null);
+    }
+
+    public static MultiTimeframeContextResult Build(
+        IReadOnlyList<TimeframeContextSource> sources,
+        MultiTimeframeContextOptions options,
+        DateTimeOffset asOfUtc,
+        ContextSourceIdentity sourceIdentity)
+    {
+        ArgumentNullException.ThrowIfNull(sourceIdentity);
+        return BuildCore(sources, options, asOfUtc, sourceIdentity);
+    }
+
+    private static MultiTimeframeContextResult BuildCore(
+        IReadOnlyList<TimeframeContextSource> sources,
+        MultiTimeframeContextOptions options,
+        DateTimeOffset asOfUtc,
+        ContextSourceIdentity? sourceIdentity)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(options);
+        if (asOfUtc.Offset != TimeSpan.Zero)
+        {
+            throw new ArgumentException("The context as-of timestamp must be UTC.", nameof(asOfUtc));
+        }
+
+        var sourcesByTimeframe = ValidateSources(sources, options, sourceIdentity);
         var slices = options.Timeframes
             .Select(timeframe => sourcesByTimeframe.TryGetValue(timeframe, out var source)
-                ? BuildSlice(source, asOfUtc)
-                : MissingSlice(timeframe, asOfUtc))
+                ? BuildSlice(source, sourceIdentity, asOfUtc)
+                : MissingSlice(timeframe, sourceIdentity, asOfUtc))
             .ToArray();
         var relationship = Classify(slices);
 
         return new MultiTimeframeContextResult(
             options,
+            sourceIdentity,
             asOfUtc,
             relationship,
             Array.AsReadOnly(slices));
@@ -33,7 +60,8 @@ public static class MultiTimeframeContextBuilder
 
     private static IReadOnlyDictionary<Timeframe, TimeframeContextSource> ValidateSources(
         IReadOnlyList<TimeframeContextSource> sources,
-        MultiTimeframeContextOptions options)
+        MultiTimeframeContextOptions options,
+        ContextSourceIdentity? sourceIdentity)
     {
         if (sources.Any(value => value is null))
         {
@@ -56,6 +84,19 @@ public static class MultiTimeframeContextBuilder
         }
 
         var identityCandles = sources.SelectMany(value => value.Candles).ToArray();
+        if (sourceIdentity is not null && identityCandles.Any(value =>
+                value.Instrument != sourceIdentity.Instrument ||
+                value.Provider != sourceIdentity.Provider ||
+                !string.Equals(
+                    value.SourceVersion,
+                    sourceIdentity.SourceVersion,
+                    StringComparison.Ordinal)))
+        {
+            throw new ArgumentException(
+                "Every non-empty source must match the explicit source manifest.",
+                nameof(sources));
+        }
+
         if (identityCandles.Length > 1)
         {
             var first = identityCandles[0];
@@ -75,6 +116,7 @@ public static class MultiTimeframeContextBuilder
 
     private static TimeframeContextSlice BuildSlice(
         TimeframeContextSource source,
+        ContextSourceIdentity? sourceIdentity,
         DateTimeOffset asOfUtc)
     {
         var latestCandle = source.Candles
@@ -136,6 +178,7 @@ public static class MultiTimeframeContextBuilder
 
         return new TimeframeContextSlice(
             source,
+            sourceIdentity,
             source.Timeframe,
             asOfUtc,
             status,
@@ -223,8 +266,10 @@ public static class MultiTimeframeContextBuilder
 
     private static TimeframeContextSlice MissingSlice(
         Timeframe timeframe,
+        ContextSourceIdentity? sourceIdentity,
         DateTimeOffset asOfUtc) => new(
             null,
+            sourceIdentity,
             timeframe,
             asOfUtc,
             TimeframeContextSliceStatus.InsufficientData,

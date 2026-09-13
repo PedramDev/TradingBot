@@ -20,6 +20,8 @@ The analyzer accepts one valid contiguous closed-candle stream and:
 
 All arithmetic uses `decimal`. Empty input returns a versioned read-only result. Invalid options or streams fail explicitly.
 
+P9 also exposes an additive provenance-safe overload that accepts the exact authoritative `ZoneFreshnessResult`. It validates that result against the complete canonical candle stream and complete effective P3/P1 option graph, retains the supplied P4 result, and does not rerun P3 or P4. The legacy overload remains behaviorally unchanged.
+
 ## Interaction episodes
 
 Each P4 FirstTouch or Retested event creates exactly one interaction at that event's closed-candle timestamp. P4 Activated and GapThrough events do not create interactions. The interaction retains zone, touch ordinal, FTB flag, contact mode, and P4 penetration.
@@ -48,5 +50,7 @@ The interaction becomes Accepted at the first close whose streak reaches `Accept
 ## Outputs and temporal guarantees
 
 States are Pending, Rejected, Accepted, Inconclusive, and Invalidated. Created and terminal events are immutable and ordered by availability, zone ID, touch ordinal, then event kind. Snapshots retain terminal timestamp, observed inside-close streak, directional metrics, and P1/P3/P4/P9 versions plus effective options.
+
+Each interaction additionally emits an immutable touch-time observation. It retains the exact P4 touch event, effective P9/P3/P1 options and versions, typed directional wick/range and close-location, typed P4 penetration, the inside-close streak observable on the touch candle only, immediate classification, and `AvailableAtUtc = touch.AvailableAtUtc`. The touch-time streak is always 0 or 1. Immediate classification is Rejected only if rejection already qualifies at touch, Accepted only if the acceptance count already qualifies at touch, and otherwise Pending. It never exposes later acceptance, invalidation, inconclusive state, terminal timestamp, or later streak accumulation. The enclosing P9 result—not the causal touch observation—retains the exact supplied P4 result object.
 
 Appending future candles cannot alter prior emitted events. It may advance a Pending interaction only at the newly available close. P9 uses no forming candle, wall clock, random input, future confirmation, or future-derived metric.

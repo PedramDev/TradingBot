@@ -34,6 +34,50 @@ public sealed class ApproachQualityAnalyzerTests
         Assert.Equal(candles[6].CloseTimeUtc, observation.AvailableAtUtc);
     }
 
+    [Fact]
+    public void Analyze_ExplicitFreshnessRetainsExactP4WithoutRerunningIt()
+    {
+        var candles = CreateCandles(
+            (9m, 10m, 4m, 5m),
+            (7m, 10m, 6m, 8m),
+            (8m, 14m, 7m, 13m),
+            (13m, 14m, 11m, 12m),
+            (12m, 13m, 10m, 11m),
+            (11m, 12m, 9m, 10m),
+            (10m, 11m, 7m, 8m));
+        var options = Options(3);
+        var freshness = ZoneFreshnessAnalyzer.Analyze(candles, options.SupplyDemandOptions);
+
+        var result = ApproachQualityAnalyzer.Analyze(candles, freshness, options);
+
+        Assert.Same(freshness, result.Freshness);
+        Assert.Same(
+            freshness.Events.Single(value => value.Kind == ZoneFreshnessEventKind.FirstTouch),
+            Assert.Single(result.Observations).Touch);
+    }
+
+    [Fact]
+    public void Analyze_ExplicitFreshnessRejectsSourceOrOptionMismatch()
+    {
+        var candles = CreateCandles(
+            (9m, 10m, 4m, 5m),
+            (7m, 10m, 6m, 8m),
+            (8m, 14m, 7m, 13m));
+        var options = Options(1);
+        var freshness = ZoneFreshnessAnalyzer.Analyze(candles, options.SupplyDemandOptions);
+
+        Assert.Throws<ArgumentException>(() => ApproachQualityAnalyzer.Analyze(
+            candles[..^1],
+            freshness,
+            options));
+        Assert.Throws<ArgumentException>(() => ApproachQualityAnalyzer.Analyze(
+            candles,
+            freshness,
+            new ApproachQualityOptions(
+                new SupplyDemandOptions(new CandleFeatureOptions(2, 1)),
+                1)));
+    }
+
     private static ApproachQualityOptions Options(int lookbackBars) => new(
         supplyDemandOptions: new SupplyDemandOptions(
             featureOptions: new CandleFeatureOptions(1, 1)),

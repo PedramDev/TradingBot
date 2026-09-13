@@ -12,6 +12,8 @@ Definition version: `P10.APPROACH_QUALITY.V1`.
 
 The analyzer accepts one valid contiguous closed-candle stream, effective P3 `SupplyDemandOptions`, and positive `LookbackBars` (default 3).
 
+An additive provenance-safe overload accepts the exact authoritative `ZoneFreshnessResult`. It validates that result against the complete canonical candle stream and complete effective P3/P1 option graph, retains the supplied P4 result, and does not rerun P3 or P4. The legacy overload remains behaviorally unchanged.
+
 For a touch at candle index `t`, the approach window is exactly `[t-LookbackBars, t-1]`. The touch candle is excluded. Every window candle must occur strictly after the zone confirmation/departure candle. Otherwise all window-dependent metrics are `InsufficientHistory`; the observation is still emitted.
 
 The window candles are immutable/read-only. Their market data was known at the final pre-touch close. The approach observation itself is associated with and available at the P4 touch close because the interaction identity is not known before that event.

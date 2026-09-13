@@ -183,6 +183,12 @@ P9 definition version: `P9.ZONE_REACTION.V1`.
 - P4 invalidation has precedence. A next P4 touch makes a still-pending prior
   episode Inconclusive before that candle initializes the new episode. End-of-
   input leaves incomplete evidence Pending without backdating.
+- P9 additionally exposes a touch-time-only observation whose streak is 0 or 1
+  and whose immediate classification cannot include future acceptance,
+  invalidation, inconclusive state, terminal time, or later streak accumulation.
+- The provenance-safe P9 path consumes and retains an explicitly supplied exact
+  P4 result after canonical source and effective-option validation; it does not
+  rerun P3/P4. The legacy path and final lifecycle behavior remain unchanged.
 - P9 emits no liquidity/gap-area reactions, approach quality, setup, score, MTF,
   persistence, backtest, or execution decision.
 
@@ -219,6 +225,9 @@ P10 definition version: `P10.APPROACH_QUALITY.V1`.
   window has InsufficientHistory contraction. Equality is not contraction.
 - Metrics are raw and separate. Net movement and average speed are correlated and
   must not be double-counted as independent evidence without validation.
+- The provenance-safe P10 path consumes and retains an explicitly supplied exact
+  P4 result after canonical source and effective-option validation; it does not
+  rerun P3/P4. The legacy path and metric formulas remain unchanged.
 - P10 emits no composite approach score, quality label, gate, setup, MTF context,
   persistence, backtest, or execution decision.
 
@@ -243,6 +252,10 @@ P11 definition version: `P11.MULTI_TIMEFRAME_CONTEXT.V1`.
   latest P2 transition/event, and latest event-time-safe P6 event per level ID.
 - P6 final snapshots are not used for historical reconstruction because their
   state or equal-pool geometry may include later information.
+- The provenance-safe P11 path requires and retains one explicit Instrument,
+  Provider, and SourceVersion manifest on the result and every configured slice,
+  including missing slices. Non-empty sources must match it; missing slices stay
+  Missing and no state is synthesized. The legacy manifest-less path remains.
 - P11 is factual context only. Agreement requirements, counter-trend permission,
   weighting, signals, setup detection, persistence, scoring, backtesting, and
   execution are downstream concerns.
@@ -275,6 +288,39 @@ P12 definition version: `P12.SETUP_DETECTION.V1`.
 - Sweep/CHoCH/Gap/Breakout families, P11/confluence interpretation, hard filters,
   scores, ranking, NO_TRADE, risk, execution, backtesting, and persistence are not
   P12 behavior.
+
+## Hard Filters, Scoring, Ranking, and NO_TRADE — DEFINED V1
+
+P13 definition version: `P13.DECISION_SCORING.V1`.
+
+- P13 evaluates only P12 Triggered events exactly at the UTC P4 FirstTouch
+  availability timestamp and emits one immutable Buy, Sell, or NoTrade decision.
+  It never evaluates Watching/Rejected/Expired or revises an emitted decision.
+- P13 consumes only the exact P12/P3/P4 provenance, P9 touch-time observation,
+  P10 exact-touch observation, and explicit-manifest P11 context available by the
+  DecisionTimestamp. Malformed provenance throws and is never converted to
+  NoTrade. P13 reruns no upstream analyzer.
+- P11 is a hard directional gate: Buy requires AlignedBullish and Sell requires
+  AlignedBearish. Opposed, Mixed, Neutral, and InsufficientData map respectively
+  to context-opposed, conflict, neutral, and missing NoTrade reasons. P13 never
+  reverses P12 direction and creates no Context score.
+- Exactly one explicitly configured scalar contributes to each family: one P3
+  Zone metric, one touch-time P9 Reaction metric, and one P10 Approach metric.
+  Typed unavailable states remain unavailable; no scalar is imputed.
+- Each selected metric uses a complete explicit constant/range or finite linear
+  mapping to decimal 0..100. Bound ownership is explicit. There is no implicit
+  clamp, interpolation, direction, default selector, weight, threshold, or
+  trading-quality hypothesis.
+- Explicit non-negative Zone/Reaction/Approach weights sum exactly to 100. The
+  weighted decimal total is unrounded and `Total >= threshold` accepts.
+- Only accepted decisions rank, within coherent Instrument/Provider/SourceVersion,
+  entry-timeframe, DecisionTimestamp, and P13-configuration batches. Ordering is
+  Total, Zone, Reaction, and Approach descending, then SetupId ordinal ascending.
+- Configuration fingerprints and DecisionIds use the explicit versioned canonical
+  binary encoding in `docs/P13_DESIGN.md`; runtime serialization and CLR identity
+  are excluded. Decision audit evidence is point-in-time and immutable.
+- P13 introduces no entry/stop/target/RR/sizing, persistence, backtesting,
+  execution, account, or portfolio behavior. Scores are not probabilities.
 
 ## Market Regime — P7 baseline
 
