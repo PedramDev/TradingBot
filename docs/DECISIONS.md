@@ -486,6 +486,46 @@ step, persistence, and OHLC ambiguity belong to later phases.
 
 ---
 
+## ADR-027 — Accepted Research Dataset Canonicalization and Immutability
+Status: Accepted
+
+Decision:
+Build accepted Binance archive datasets only after published object checksums, exact UTC coverage,
+closed-candle intervals, OHLC geometry, uniqueness, spacing, count, and sequence have all passed.
+Bound compressed bytes, decompressed bytes, CSV line length, and parsed row count before acceptance.
+Derive stable source and dataset identifiers from canonical source/content hashes, persist exact archive
+paths and checksums in a deterministic JSON manifest, and hash canonical UTF-8 candle rows without
+floating-point conversion. Persist source and candles transactionally before inserting the dataset
+definition that marks the version accepted. After acceptance, PostgreSQL rejects candle insertion,
+update, or deletion and rejects mutation of the dataset definition or its source provenance.
+Equivalent retries compare immutable identity and content but not the new attempt's retrieval/creation
+timestamps; they retain the timestamps from the first successful acceptance.
+
+Context:
+R5 required the first approved real dataset to have stable provenance, reproducible content identity,
+complete validation, retry safety, and database-enforced immutability. Binance Spot archive timestamps
+from 2025 onward are microseconds, while provider close times identify the inclusive final microsecond
+and the Research candle model uses an exclusive interval end.
+
+Alternatives considered:
+Hashing ZIP bytes as dataset content, preserving provider close timestamps as canonical close times,
+using floating-point parsing, repairing missing candles, accepting retries only when operational
+timestamps match, and relying only on application code for post-acceptance immutability.
+
+Reason:
+Canonical rows separate logical market data identity from archive compression, explicit timestamp
+conversion preserves interval semantics, and decimal parsing prevents avoidable numeric drift.
+Database triggers and deterministic retry matching prevent silent mutation or duplication after the
+dataset becomes evidence for reproducible research.
+
+Consequences:
+Any missing, duplicate, malformed, out-of-range, or checksum-invalid provider data blocks acceptance;
+the importer never fills gaps. Correcting an accepted dataset requires an explicit new version rather
+than mutation. Initial persistence is ordered so accepted-version insert protection does not block the
+same transaction that creates the dataset, and rollback still preserves atomicity on failure.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

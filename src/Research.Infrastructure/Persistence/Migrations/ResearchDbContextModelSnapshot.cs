@@ -701,6 +701,9 @@ namespace Research.Infrastructure.Persistence.Migrations
                     b.HasIndex("DatasetVersion", "Symbol", "Timeframe", "CloseTimeUtc")
                         .IsUnique();
 
+                    b.HasIndex("DatasetVersion", "Symbol", "Timeframe", "OpenTimeUtc")
+                        .IsUnique();
+
                     b.HasIndex("DatasetVersion", "Symbol", "Timeframe", "Sequence")
                         .IsUnique();
 

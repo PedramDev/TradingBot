@@ -45,6 +45,7 @@ public sealed class ResearchDbContext(DbContextOptions<ResearchDbContext> option
             entity.Property(candle => candle.Close).HasPrecision(38, 18);
             entity.Property(candle => candle.Volume).HasPrecision(38, 18);
             entity.HasIndex(candle => new { candle.DatasetVersion, candle.Symbol, candle.Timeframe, candle.Sequence }).IsUnique();
+            entity.HasIndex(candle => new { candle.DatasetVersion, candle.Symbol, candle.Timeframe, candle.OpenTimeUtc }).IsUnique();
             entity.HasIndex(candle => new { candle.DatasetVersion, candle.Symbol, candle.Timeframe, candle.CloseTimeUtc }).IsUnique();
         });
 

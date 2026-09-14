@@ -4,9 +4,9 @@
 
 - Branch: `feature/research-engine`
 - Worktree: `C:/Projects/TradingBot/hermes-research`
-- Last updated: 2026-09-12
+- Last updated: 2026-09-14
 - Active milestone: R5 — First End-to-End Experiment
-- Overall status: BLOCKED — approved real dataset required
+- Overall status: IN PROGRESS — approved real dataset is ready; first experiment has not started
 - Main Hermes roadmap status: unchanged
 
 ## Milestone ledger
@@ -17,7 +17,7 @@
 | R2 — Deterministic Backtest Kernel | COMPLETE | 2026-09-11 | `80985b0`, `10474e3`; 108 Release tests; native PostgreSQL migration and runtime schema verification; final independent review passed. | — |
 | R3 — JT-PIVOT-001/v1 | COMPLETE | 2026-09-12 | `3fd2293`, `9693b0b`; 120 Release tests; persisted parameter/pivot readback and exact replay; native PostgreSQL graph enforcement; final independent review passed. | — |
 | R4 — Metrics Engine | COMPLETE | 2026-09-12 | `b288847`; 132 Release tests; complete `r4-v1` metrics and deterministic breakdowns; native PostgreSQL migration and direct target verification; final independent review passed. | — |
-| R5 — First End-to-End Experiment | BLOCKED | — | R1–R4 gates complete. | Approved real dataset with stable identity and provenance |
+| R5 — First End-to-End Experiment | IN PROGRESS | — | R1–R4 gates complete; approved XAUTUSDT dataset ingestion checkpoint complete. | First end-to-end experiment not yet executed |
 | R6 — JT-SR-001 | NOT STARTED | — | — | R5 gate and deterministic SR variants |
 | R7 — Range Research | NOT STARTED | — | — | R6 gate and deterministic range variants |
 | R8 — Pullback Research | BLOCKED | — | — | Full deterministic R8 definition was not present in the supplied instruction |
@@ -121,9 +121,34 @@ This baseline validated the pre-R1 isolated engine, JT-PIVOT detector, replay, p
 
 ## Next authorized milestone
 
-R5 — First End-to-End Experiment is blocked until a real dataset is explicitly approved with stable
-identity, source provenance, UTC coverage, immutable checksum/manifest, and documented quality checks.
-Synthetic fixtures cannot satisfy this gate or support a market finding.
+The R5 real-dataset gate is satisfied. The approved Binance Spot XAUTUSDT M15 dataset covers
+`[2026-06-01T00:00:00Z, 2026-09-01T00:00:00Z)` with 8,832 closed candles. It is persisted under
+dataset definition `de0166dd-a807-5ac6-bb96-836c156ced3e`, version
+`binance-spot-xautusdt-15m-20260601-20260901-v1`, with SHA-256 content hash
+`74926f08e8ccdc906c1d23ce5c53c86cea2a99b66468b3b1f4482e5faf1da0bc`.
+
+The remaining R5 work is the explicitly configured first end-to-end experiment. No experiment or
+strategy optimization was performed as part of the dataset-ingestion checkpoint.
+
+## Completed R5 dataset-ingestion checkpoint
+
+- Imported the approved June, July, and August 2026 Binance Spot public archive objects without
+  fabricating, interpolating, or changing provider candles.
+- Verified every published archive SHA-256 before parsing and retained each object path and checksum
+  in deterministic source provenance and the canonical dataset manifest.
+- Persisted exactly 8,832 XAUTUSDT M15 candles with zero-based contiguous sequence, exact 15-minute
+  spacing, UTC half-open intervals, decimal OHLCV values, and one immutable dataset version.
+- Verified exact first/last opens, zero duplicates, zero gaps, zero invalid OHLC rows, zero invalid
+  intervals, zero null required values, and independent reproduction of the dataset content hash.
+- Verified retry-safe import from a freshly rebuilt equivalent dataset, retaining the originally
+  persisted acceptance timestamps without duplicating or mutating accepted content.
+- Added migration `20260914111500_R5AcceptedDatasetImmutability` for unique open-time identity and
+  PostgreSQL rejection of accepted candle, dataset-definition, and source-provenance mutation.
+- Applied the migration and imported the dataset into native PostgreSQL database `trading_bot` under
+  the `research` schema; no Research migrations remain pending and the EF model matches the snapshot.
+- Final Release verification: Domain 27, Application 82, Infrastructure 31; no failures or skips.
+  Format, migration/model consistency, `git diff --check`, archive checksums, idempotency, and runtime
+  immutability checks passed.
 
 ## Current non-scope
 
