@@ -154,7 +154,7 @@ Status: COMPLETE
 - NO_TRADE
 
 ## P14 — Risk / RR
-Status: IN PROGRESS
+Status: COMPLETE
 
 - entry variants
 - invalidation
@@ -163,6 +163,8 @@ Status: IN PROGRESS
 - opposing zone/path-to-target
 - RR
 - position sizing foundation
+
+The first Core real-data E2E is an explicitly approved post-P14 validation milestone. It validates P1-P14 without starting P15.
 
 ## P15 — Backtesting
 Status: BLOCKED
