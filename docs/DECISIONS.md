@@ -446,6 +446,46 @@ P9/P10/P11 retain backward-compatible paths, while P13 accepts only provenance-s
 
 ---
 
+## ADR-026 — P14 Decision-Close, Zone-Distal, Fixed-R Trade Plans
+Status: Accepted
+
+Decision:
+Construct P14 trade plans only from exact eligible P13 Buy/Sell decisions. Use the
+retained P4 FirstTouch close as entry, the retained P3 distal boundary plus an
+outward configurable absolute buffer as stop, and one configurable FixedR target.
+Gate on positive directional geometry and minimum GrossRR, then size from explicit
+risk capital and price-unit valuation with optional exact downward quantity-step
+rounding. Use decimal checked arithmetic, typed ordered rejections, and explicit
+canonical SHA-256 identities. Keep P14 analytical and in memory.
+
+Context:
+P14 required executable risk geometry and a position-sizing foundation without
+silently choosing among the broad research candidates listed earlier or importing
+P15 execution assumptions. It also needed replay-safe provenance and identity
+consistent with P12/P13.
+
+Alternatives considered:
+Zone limit or confirmation/retest entries, structure/ATR/sweep stops, opposing-zone
+targets, multiple exits, risk-percent account queries, upward or nearest-step
+rounding, tick normalization, cost-adjusted RR, runtime serialization identities,
+and combining fill simulation or persistence with P14.
+
+Reason:
+The selected single-model baseline is causal at the P13 decision timestamp, easy to
+audit mathematically, and independent of account and execution adapters. Explicit
+valuation avoids assuming that one price unit equals one unit of account currency.
+Downward step rounding cannot exceed the configured risk capital under the V1
+linear valuation model.
+
+Consequences:
+GrossRR equals the configured R multiple before costs, and P14 does not claim that
+entry, stop, or target was fillable or reached. Negative target prices are not
+exchange-normalized in this analytical phase. Costs, opposing zones, path-to-target,
+account/portfolio limits, tick/lot exchange constraints beyond an explicit quantity
+step, persistence, and OHLC ambiguity belong to later phases.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

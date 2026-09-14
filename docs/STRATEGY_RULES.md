@@ -345,22 +345,36 @@ never forward-filled. P1 availability is monotonic after valid-stream warmup.
 These defaults are versioned research hypotheses. P7 emits no confidence score,
 setup decision, persistence, MTF context, or displacement inference.
 
-## Risk/Reward
+## Risk / Reward / Position Sizing — DEFINED V1
 
-Risk model must be independent from setup detection.
+P14 definition version: `P14.TRADE_PLAN.V1`.
 
-Potential stops:
-- distal based
-- structure based
-- ATR based
-- sweep based
+- P14 consumes one exact immutable P13 decision and never reruns upstream
+  analyzers. Buy/Sell is eligible; NoTrade is ineligible and produces no plan or
+  rejection.
+- Entry is exactly the P4 FirstTouch trigger candle close retained by P13.
+- The Buy stop is `Zone.Distal - StopBufferPrice`; the Sell stop is
+  `Zone.Distal + StopBufferPrice`. The non-negative buffer is an absolute price
+  distance. Buy requires stop below entry and Sell requires stop above entry.
+- Risk distance is the directional positive entry-to-stop distance. Equality or
+  wrong-side geometry produces `P14_INVALID_RISK_GEOMETRY` without repair.
+- The single FixedR target is entry plus/minus `RiskDistance * TargetRMultiple`.
+  Reward distance is the directional target distance and GrossRR is reward divided
+  by risk. TargetRMultiple is positive; `GrossRR >= MinimumGrossRR` passes.
+- Per-unit risk is `RiskDistance * RiskValuePerPriceUnitPerQuantity`. Raw quantity
+  is `RiskCapital / PerUnitRisk`. Both sizing inputs are explicit and positive.
+- When QuantityStep is present, quantity is rounded down exactly with
+  `RawQuantity - (RawQuantity % QuantityStep)`. A zero result is rejected; P14
+  never rounds upward.
+- All arithmetic is decimal; unrepresentable arithmetic throws. Options, sizing,
+  effective inputs, and successful plans have explicit canonical SHA-256
+  identities invariant to decimal scale and current culture.
+- P14 is analytical and in-memory. It does not model fills, costs, tick sizes,
+  opposing zones, path obstruction, account equity, leverage, margin, portfolio
+  constraints, persistence, or backtest bar ambiguity.
 
-Potential entries:
-- Aggressive: limit inside zone
-- Normal: reaction/rejection
-- Conservative: structure confirmation + retest
-
-These are research variants, not predetermined winners.
+Alternative entry, stop, and target models remain research candidates and are not
+selectable P14 V1 behavior.
 
 ## General rule
 

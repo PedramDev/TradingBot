@@ -144,8 +144,11 @@ The initial Strategy implementation is analytical-only and depends on Domain and
 Analysis. P12 owns deterministic setup lifecycles. P13 consumes provenance-safe
 P9/P10 evidence and manifested point-in-time P11 context to apply a directional
 hard gate, explicit three-family scoring, NoTrade reasons, and source-isolated
-ranking. Strategy does not reference Infrastructure, EF Core, PostgreSQL,
-backtesting, execution, or risk construction. Persistence remains a later explicit
+ranking. P14 consumes one exact P13 decision and constructs an immutable,
+deterministic DecisionClose/zone-distal/FixedR trade plan with explicit risk-capital
+and valuation inputs, an RR gate, and optional downward quantity-step rounding.
+Strategy does not reference Infrastructure, EF Core, PostgreSQL, backtesting,
+execution, account state, or portfolio state. Persistence remains a later explicit
 contract.
 
 ### TradingBot.Backtesting

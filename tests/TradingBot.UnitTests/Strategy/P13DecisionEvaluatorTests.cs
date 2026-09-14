@@ -361,7 +361,7 @@ public sealed class P13DecisionEvaluatorTests
             decisionTimestamp);
     }
 
-    private static P13Fixture CreateFixtureFromCandles(IReadOnlyList<Candle> candles)
+    internal static P13Fixture CreateFixtureFromCandles(IReadOnlyList<Candle> candles)
     {
         var supplyOptions = new SupplyDemandOptions(new CandleFeatureOptions(1, 1));
         var freshness = ZoneFreshnessAnalyzer.Analyze(candles, supplyOptions);
@@ -446,7 +446,7 @@ public sealed class P13DecisionEvaluatorTests
 
     private static SetupId Setup(char value) => new(new string(value, 64));
 
-    private static Candle[] CreateCandles(
+    internal static Candle[] CreateCandles(
         params (decimal Open, decimal High, decimal Low, decimal Close)[] values) =>
         values.Select((value, index) =>
         {

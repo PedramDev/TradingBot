@@ -287,16 +287,27 @@ P13 creates one decision only for a P12 Triggered event at its exact P4 FirstTou
 ## TradePlan
 
 Fields:
-- SetupId
-- Entry model
-- Entry
-- Invalidation
-- Stop
-- Targets
-- Risk distance
-- Reward distance
-- RR
-- Position sizing inputs
+- PlanId / DecisionId / SetupId
+- Direction / PlanTimestamp
+- Instrument / Provider / SourceVersion / EntryTimeframe
+- Entry model and exact FirstTouch trigger candle/close
+- Zone and distal price
+- Stop model, absolute buffer, stop price, and risk distance
+- Target model, R multiple, target price, and reward distance
+- GrossRR / MinimumGrossRR
+- RiskCapital / valuation factor / PerUnitRisk / RawQuantity
+- optional QuantityStep / final Quantity
+- retained P13 rank and exact immutable P13 audit evidence
+- P14 options, sizing input, definition version, and canonical fingerprints
+
+P14 creates one deterministic in-memory plan for an eligible P13 Buy/Sell or one
+typed rejection at the P13 decision timestamp. NoTrade is ineligible. Entry is the
+retained P4 FirstTouch close, stop is the P3 zone distal plus an outward absolute
+buffer, target is one FixedR price, and quantity derives only from explicit risk
+capital and per-price-unit valuation. Rejections are ordered invalid geometry,
+minimum GrossRR, then zero rounded quantity, and retain calculations reached before
+the failed gate. P14 does not prove entry, stop, or target fills and does not use
+account, portfolio, opposing-zone, persistence, or future-candle state.
 
 ## Order/Position
 

@@ -154,7 +154,7 @@ Status: COMPLETE
 - NO_TRADE
 
 ## P14 — Risk / RR
-Status: BLOCKED
+Status: IN PROGRESS
 
 - entry variants
 - invalidation
