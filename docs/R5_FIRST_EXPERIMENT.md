@@ -110,6 +110,13 @@ Markdown reports were byte-identical with SHA-256
 The clean report records `WorkingTreeDirty=false`, and its persisted run,
 validation, and claim identities match the original execution.
 
+Commit `2088931a7a0e984ec9a113dff31d6ecdad87799f` is the authoritative clean R5
+executable checkpoint. Later documentation-only consolidation commits do not
+change the R5 binaries or semantic evidence. A report generated from such a later
+clean commit records that checkout's commit SHA, so its report bytes and SHA-256
+necessarily differ even though its configuration hash, idempotency key, persisted
+identities, pivot counts, validation decision, and verdict remain identical.
+
 Final verification passed 171 Research tests (27 Domain, 98 Application, 41
 PostgreSQL Infrastructure integration, and 5 R5 host tests) and 441 Core tests
 (433 unit and 8 PostgreSQL integration). Both Release builds, formatting,
