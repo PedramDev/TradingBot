@@ -4,10 +4,12 @@
     <Project Path="src/Research.Contracts/Research.Contracts.csproj" />
     <Project Path="src/Research.Domain/Research.Domain.csproj" />
     <Project Path="src/Research.Infrastructure/Research.Infrastructure.csproj" />
+    <Project Path="src/Research.R5/Research.R5.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Research.Application.Tests/Research.Application.Tests.csproj" />
     <Project Path="tests/Research.Domain.Tests/Research.Domain.Tests.csproj" />
     <Project Path="tests/Research.Infrastructure.IntegrationTests/Research.Infrastructure.IntegrationTests.csproj" />
+    <Project Path="tests/Research.R5.Tests/Research.R5.Tests.csproj" />
   </Folder>
 </Solution>

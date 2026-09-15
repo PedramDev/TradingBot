@@ -526,6 +526,47 @@ same transaction that creates the dataset, and rollback still preserves atomicit
 
 ---
 
+## ADR-028 — R5 Detector-Presence Holdout and Existing-Dataset Attachment
+Status: Accepted
+
+Decision:
+Execute the first R5 real-data question as a detector-only presence and causality validation of
+`JT-PIVOT-001/v1`, not as a trading or profitability experiment. Load the full approved XAUTUSDT M15
+dataset for warm-up, classify confirmed pivots by `ConfirmationTimeUtc`, use June-July 2026 as training
+and August 2026 as untouched validation, require at least one validation confirmation, and classify any
+dataset, configuration, replay, causality, or execution-integrity failure as inconclusive. Freeze default
+pivot parameters, feature version `JT-PIVOT-001-FEATURES-V1`, no search, no comparator, no seed, and no
+trade-intent strategy. Persist a separate owner-approval ResearchSource and attach the new claim,
+strategy version, and experiment to the existing immutable dataset through a narrowly scoped,
+transactional, fail-closed, idempotent repository path. Permit the claim's single Proposed-to-terminal
+status transition and preserve the first validation creation timestamp on equivalent retries. Retry
+reconciliation must compare the complete persisted semantic result while preserving first-execution
+timestamps, and report replacement must remain rollback-capable until database finalization succeeds.
+
+Context:
+R5 required one approved real-dataset JT-PIVOT question, but `JT-PIVOT-001/v1` is a feature detector
+that cannot emit trade intents. The accepted dataset and its source provenance already existed before
+the experiment catalog graph, while the original all-new foundation save contract intentionally
+rejected partial graphs.
+
+Alternatives considered:
+Inventing a trade strategy, treating zero-trade PnL as profitability evidence, optimizing detector
+parameters, using the full interval as one in-sample period, modifying the accepted dataset provenance,
+or broadly relaxing the original all-new foundation save invariant.
+
+Reason:
+The presence question is falsifiable without inventing entry, exit, sizing, or risk semantics. A
+chronological holdout and confirmation-time membership preserve causality. A dedicated attachment path
+keeps accepted market-data provenance immutable while making experiment approval provenance explicit
+and retry-safe.
+
+Consequences:
+The supported result establishes only that fixed detector evidence exists causally in the holdout. Zero
+trades, PnL, costs, and exposure are expected structural outputs and cannot support trading claims. R6,
+P15, optimization, paper, shadow, and live work remain outside this decision.
+
+---
+
 ## Template
 
 ### ADR-XXX — Title

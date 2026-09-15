@@ -60,6 +60,27 @@ public sealed class ResearchBacktestEngineTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_DoesNotPersistCompletedResult()
+    {
+        var candles = MinorPivotDetectorTests.Series([1, 2, 3, 10, 4, 3, 2], [0, 0, 0, 0, 0, 0, 0])
+            .Select(candle => new ResearchCandle(candle.Symbol, candle.Timeframe, candle.Sequence, candle.OpenTimeUtc, candle.CloseTimeUtc, candle.Open, candle.High, candle.Low, candle.Close, candle.Volume, "dataset-v1"))
+            .ToArray();
+        var store = new RecordingResultStore();
+        var started = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        var request = new ResearchBacktestRequest(
+            Guid.NewGuid(), "deferred-persistence", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "BTCUSDT", "M15", candles[0].CloseTimeUtc, candles[^1].CloseTimeUtc,
+            "dataset-v1", "pivot-feature-v1", PivotParameters.Default, null);
+        var engine = new ResearchBacktestEngine(
+            new StubCandleSource(candles), store, new StubClock(started, started.AddSeconds(1)));
+
+        var result = await engine.ExecuteAsync(request, CancellationToken.None);
+
+        Assert.Null(store.Saved);
+        Assert.Equal(BacktestRunStatus.Completed, result.Run.Status);
+    }
+
+    [Fact]
     public async Task RunAsync_WhenSourceReturnsAnotherSymbol_RejectsResultWithoutPersisting()
     {
         var start = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);

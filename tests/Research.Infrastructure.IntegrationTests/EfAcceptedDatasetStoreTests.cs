@@ -153,6 +153,7 @@ public sealed class EfAcceptedDatasetStoreTests
         using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
         {
             var entry = archive.CreateEntry(entryName, CompressionLevel.NoCompression);
+            entry.LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
             using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
             writer.Write(content);
         }

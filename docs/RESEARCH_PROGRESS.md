@@ -6,7 +6,7 @@
 - Worktree: `C:/Projects/TradingBot/hermes-research`
 - Last updated: 2026-09-14
 - Active milestone: R5 — First End-to-End Experiment
-- Overall status: IN PROGRESS — approved real dataset is ready; first experiment has not started
+- Overall status: COMPLETE — first approved detector-only real-data experiment executed and replayed
 - Main Hermes roadmap status: unchanged
 
 ## Milestone ledger
@@ -17,7 +17,7 @@
 | R2 — Deterministic Backtest Kernel | COMPLETE | 2026-09-11 | `80985b0`, `10474e3`; 108 Release tests; native PostgreSQL migration and runtime schema verification; final independent review passed. | — |
 | R3 — JT-PIVOT-001/v1 | COMPLETE | 2026-09-12 | `3fd2293`, `9693b0b`; 120 Release tests; persisted parameter/pivot readback and exact replay; native PostgreSQL graph enforcement; final independent review passed. | — |
 | R4 — Metrics Engine | COMPLETE | 2026-09-12 | `b288847`; 132 Release tests; complete `r4-v1` metrics and deterministic breakdowns; native PostgreSQL migration and direct target verification; final independent review passed. | — |
-| R5 — First End-to-End Experiment | IN PROGRESS | — | R1–R4 gates complete; approved XAUTUSDT dataset ingestion checkpoint complete. | First end-to-end experiment not yet executed |
+| R5 — First End-to-End Experiment | COMPLETE | 2026-09-14 | Approved detector-presence question executed on immutable XAUTUSDT M15 data; persisted evidence replayed exactly; reports reproduced byte-for-byte on retry. | — |
 | R6 — JT-SR-001 | NOT STARTED | — | — | R5 gate and deterministic SR variants |
 | R7 — Range Research | NOT STARTED | — | — | R6 gate and deterministic range variants |
 | R8 — Pullback Research | BLOCKED | — | — | Full deterministic R8 definition was not present in the supplied instruction |
@@ -119,7 +119,7 @@ This baseline validated the pre-R1 isolated engine, JT-PIVOT detector, replay, p
   0 failed, 0 skipped. Build had 0 warnings and 0 errors. Format, EF migration/model consistency,
   `git diff --check`, credential scan, and NuGet vulnerability scan passed.
 
-## Next authorized milestone
+## R5 first experiment
 
 The R5 real-dataset gate is satisfied. The approved Binance Spot XAUTUSDT M15 dataset covers
 `[2026-06-01T00:00:00Z, 2026-09-01T00:00:00Z)` with 8,832 closed candles. It is persisted under
@@ -127,8 +127,20 @@ dataset definition `de0166dd-a807-5ac6-bb96-836c156ced3e`, version
 `binance-spot-xautusdt-15m-20260601-20260901-v1`, with SHA-256 content hash
 `74926f08e8ccdc906c1d23ce5c53c86cea2a99b66468b3b1f4482e5faf1da0bc`.
 
-The remaining R5 work is the explicitly configured first end-to-end experiment. No experiment or
-strategy optimization was performed as part of the dataset-ingestion checkpoint.
+The first explicitly configured R5 experiment is complete. It used `R5.EXPERIMENT.V1` in
+`DETECTOR_ONLY` mode with `JT-PIVOT-001/v1`, feature version `JT-PIVOT-001-FEATURES-V1`,
+`PivotParameters.Default`, no parameter search, no comparator, no random seed, and no injected
+`ITradeIntentStrategy`. The full dataset was loaded for warm-up; confirmed events were assigned by
+`ConfirmationTimeUtc` to training `[2026-06-01, 2026-08-01)` and untouched validation
+`[2026-08-01, 2026-09-01)`.
+
+Run `bd8d21b6-c9c5-4b28-88b7-26dc9bd05de9` persisted 2,543 pivots: 1,705 training and 838
+validation confirmations. Dataset identity, canonical configuration, replay, and causality gates passed.
+The validation decision is `Passed` and claim `bcbe3aa5-94e0-473f-a018-7c81e9bf580c` is `Supported`.
+Trade count, gross/net PnL, and all costs are zero by construction because the detector emits no trade
+intents. This is not profitability evidence. See `docs/R5_FIRST_EXPERIMENT.md`.
+
+No next Research milestone has been started or implicitly authorized.
 
 ## Completed R5 dataset-ingestion checkpoint
 
@@ -158,4 +170,8 @@ strategy optimization was performed as part of the dataset-ingestion checkpoint.
 
 ## Research findings
 
-None. Existing fixtures establish software behavior only and are not empirical market evidence.
+- On the approved immutable XAUTUSDT M15 dataset, fixed `JT-PIVOT-001/v1` generated 838 causally
+  confirmed pivots in the untouched August 2026 holdout. This supports only the approved
+  detector-presence claim.
+- The experiment generated no trade intents or trades and provides no evidence about profitability,
+  expectancy, edge, execution quality, or live-trading suitability.

@@ -294,6 +294,151 @@ public sealed class PostgreSqlPersistenceTests
             $"UPDATE research.backtest_runs SET \"Status\" = 'Completed', \"CompletedAtUtc\" = {start.AddSeconds(2)} WHERE \"RunId\" = {failedRun.RunId}"));
     }
 
+
+    [PostgresFact]
+    public async Task PreparedResult_RemainsRunningUntilExplicitCompletion()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        await using (var context = new ResearchDbContext(options))
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        var run = new BacktestRun(
+            Guid.NewGuid(), "JT-PIVOT-001", 1, "dataset-v1", "pivot-v1", "{}", "BTCUSDT", "M15",
+            start, start.AddHours(1), start, start.AddSeconds(1), BacktestRunStatus.Completed, null)
+        {
+            ExperimentId = Guid.NewGuid(),
+            StrategyVersionId = Guid.NewGuid(),
+            DatasetDefinitionId = Guid.NewGuid(),
+            IdempotencyKey = "prepared-result",
+            CanonicalConfigurationJson = "{}",
+            ConfigurationHash = new string('d', 64),
+            ConfigurationHashAlgorithm = "SHA-256",
+            ExecutionModelVersion = "execution-v1",
+            ExecutionCostModelJson = "{}",
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
+        };
+        await SaveFoundationAsync(options, run, start);
+        run = run with
+        {
+            ParametersJson = """
+                {"LeftWindow":3,"RightWindow":3,"MinimumRetracement":0.38,"MacdFast":12,"MacdSlow":26,"MacdSignal":9,"TiePolicy":"RejectTies","OutsideBarPolicy":"Reject"}
+                """
+        };
+        var result = ResultWithR4Metrics(run);
+        await using (var prepareContext = new ResearchDbContext(options))
+        {
+            var store = new EfBacktestResultStore(prepareContext);
+            await store.SavePreparedAsync(result, CancellationToken.None);
+            await store.LoadPivotReplayEvidenceAsync(run.RunId, CancellationToken.None);
+        }
+
+        await using (var runningContext = new ResearchDbContext(options))
+        {
+            Assert.Equal(
+                BacktestRunStatus.Running,
+                await runningContext.BacktestRuns.Where(item => item.RunId == run.RunId)
+                    .Select(item => item.Status).SingleAsync(CancellationToken.None));
+        }
+
+        await using (var completeContext = new ResearchDbContext(options))
+        {
+            await new EfBacktestResultStore(completeContext).CompletePreparedAsync(result, CancellationToken.None);
+        }
+
+        await using var verification = new ResearchDbContext(options);
+        Assert.Equal(
+            BacktestRunStatus.Completed,
+            await verification.BacktestRuns.Where(item => item.RunId == run.RunId)
+                .Select(item => item.Status).SingleAsync(CancellationToken.None));
+    }
+
+    [PostgresFact]
+    public async Task SavePreparedAsync_WhenRetryEvidenceDiffers_RejectsConflict()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        await using (var context = new ResearchDbContext(options))
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        var run = PreparedRun(start, "prepared-retry-conflict", '7');
+        await SaveFoundationAsync(options, run, start);
+        await using var persistence = new ResearchDbContext(options);
+        var store = new EfBacktestResultStore(persistence);
+        await store.SavePreparedAsync(ResultWithR4Metrics(run), CancellationToken.None);
+        var different = ResultWithR4Metrics(run, [MinorPivot(run, start)]);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => store.SavePreparedAsync(different, CancellationToken.None));
+
+        Assert.Contains("different content", error.Message, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task CompletePreparedAsync_WhenCompletionEvidenceDiffers_RejectsConflict()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        await using (var context = new ResearchDbContext(options))
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        var run = PreparedRun(start, "prepared-completion-conflict", '8');
+        await SaveFoundationAsync(options, run, start);
+        await using var persistence = new ResearchDbContext(options);
+        var store = new EfBacktestResultStore(persistence);
+        await store.SavePreparedAsync(ResultWithR4Metrics(run), CancellationToken.None);
+        var different = ResultWithR4Metrics(run, [MinorPivot(run, start)]);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => store.CompletePreparedAsync(different, CancellationToken.None));
+
+        Assert.Contains("different content", error.Message, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task SavePreparedAsync_WhenRetryOnlyHasLaterExecutionTimestamps_PreservesFirstEvidence()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = ResearchDbContextConfiguration.Configure(
+            new DbContextOptionsBuilder<ResearchDbContext>(), database.ConnectionString).Options;
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        await using (var context = new ResearchDbContext(options))
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        var firstRun = PreparedRun(start, "prepared-volatile-timestamps", '9');
+        await SaveFoundationAsync(options, firstRun, start);
+        var retryRun = firstRun with
+        {
+            StartedAtUtc = firstRun.StartedAtUtc.AddMinutes(1),
+            CompletedAtUtc = firstRun.CompletedAtUtc!.Value.AddMinutes(1)
+        };
+        await using var persistence = new ResearchDbContext(options);
+        var store = new EfBacktestResultStore(persistence);
+        await store.SavePreparedAsync(ResultWithR4Metrics(firstRun), CancellationToken.None);
+
+        await store.SavePreparedAsync(ResultWithR4Metrics(retryRun), CancellationToken.None);
+
+        var persistedRun = await persistence.BacktestRuns.AsNoTracking().SingleAsync();
+        var persistedMetricTime = await persistence.MetricValues.AsNoTracking()
+            .Select(item => item.CalculatedAtUtc).Distinct().SingleAsync();
+        Assert.Equal(firstRun.StartedAtUtc, persistedRun.StartedAtUtc);
+        Assert.Equal(firstRun.CompletedAtUtc, persistedMetricTime);
+    }
+
     [PostgresFact]
     public async Task SaveAsync_ConcurrentIdenticalSubmissions_PersistExactlyOneResult()
     {
@@ -832,6 +977,43 @@ public sealed class PostgreSqlPersistenceTests
             MetricValues = report.Values
         };
     }
+
+    private static BacktestRun PreparedRun(DateTimeOffset start, string idempotencyKey, char hashCharacter) =>
+        new(
+            Guid.NewGuid(), "JT-PIVOT-001", 1, "dataset-v1", "pivot-v1",
+            """
+            {"LeftWindow":3,"RightWindow":3,"MinimumRetracement":0.38,"MacdFast":12,"MacdSlow":26,"MacdSignal":9,"TiePolicy":"RejectTies","OutsideBarPolicy":"Reject"}
+            """,
+            "BTCUSDT", "M15", start, start.AddHours(1), start, start.AddSeconds(1),
+            BacktestRunStatus.Completed, null)
+        {
+            ExperimentId = Guid.NewGuid(),
+            StrategyVersionId = Guid.NewGuid(),
+            DatasetDefinitionId = Guid.NewGuid(),
+            IdempotencyKey = idempotencyKey,
+            CanonicalConfigurationJson = "{}",
+            ConfigurationHash = new string(hashCharacter, 64),
+            ConfigurationHashAlgorithm = "SHA-256",
+            ExecutionModelVersion = "execution-v1",
+            ExecutionCostModelJson = "{}",
+            AmbiguityPolicy = IntrabarAmbiguityPolicy.StopFirst
+        };
+
+    private static PivotEvent MinorPivot(BacktestRun run, DateTimeOffset start) => new(
+        Guid.NewGuid(),
+        JtPivotRuleset.StrategyCode,
+        JtPivotRuleset.RulesetVersion,
+        run.Symbol,
+        run.Timeframe,
+        PivotKind.High,
+        PivotLevel.Minor,
+        1,
+        2,
+        start.AddMinutes(15),
+        start.AddMinutes(30),
+        10m,
+        null,
+        null);
 
     private static async Task SaveFoundationAsync(
         DbContextOptions<ResearchDbContext> options,

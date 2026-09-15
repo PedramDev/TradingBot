@@ -23,18 +23,22 @@ public sealed class ResearchBacktestEngine(
     public async Task<BacktestResult> RunAsync(
         ResearchBacktestRequest request,
         CancellationToken cancellationToken)
+        => await ExecuteCoreAsync(request, persistResult: true, persistFailure: true, cancellationToken);
+
+    public async Task<BacktestResult> ExecuteAsync(
+        ResearchBacktestRequest request,
+        CancellationToken cancellationToken)
+        => await ExecuteCoreAsync(request, persistResult: false, persistFailure: false, cancellationToken);
+
+    private async Task<BacktestResult> ExecuteCoreAsync(
+        ResearchBacktestRequest request,
+        bool persistResult,
+        bool persistFailure,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateRequest(request);
-        if (tradeIntentStrategy is not null &&
-            (string.IsNullOrWhiteSpace(tradeIntentStrategy.StrategyCode) ||
-             tradeIntentStrategy.RulesetVersion <= 0 ||
-             StringComparer.Ordinal.Equals(tradeIntentStrategy.StrategyCode, JtPivotDetector.StrategyCode)))
-        {
-            throw new ArgumentException(
-                "A trade intent strategy requires its own valid, non-detector strategy identity.",
-                nameof(tradeIntentStrategy));
-        }
+        ValidateTradeIntentStrategy(tradeIntentStrategy);
 
         var startedAt = clock.UtcNow;
         EnsureUtc(startedAt, nameof(clock));
@@ -42,30 +46,7 @@ public sealed class ResearchBacktestEngine(
         var rulesetVersion = tradeIntentStrategy?.RulesetVersion ?? JtPivotDetector.RulesetVersion;
         var parametersJson = SerializeParameters(request.Parameters);
         var executionCostModelJson = SerializeExecutionCostModel(request.CostModel);
-        var configuration = DeterministicConfigurationHasher.Compute(JsonSerializer.Serialize(
-            new
-            {
-                EngineVersion = "1",
-                request.ExperimentId,
-                request.StrategyVersionId,
-                request.DatasetDefinitionId,
-                StrategyCode = strategyCode,
-                RulesetVersion = rulesetVersion,
-                DetectorCode = JtPivotDetector.StrategyCode,
-                DetectorRulesetVersion = JtPivotDetector.RulesetVersion,
-                request.DatasetVersion,
-                request.FeatureVersion,
-                request.ExecutionModelVersion,
-                ExecutionCostModel = JsonSerializer.Deserialize<JsonElement>(executionCostModelJson),
-                request.AmbiguityPolicy,
-                request.Symbol,
-                request.Timeframe,
-                request.FromUtc,
-                request.ToUtc,
-                Parameters = JsonSerializer.Deserialize<JsonElement>(parametersJson),
-                request.RandomSeed
-            },
-            JsonOptions));
+        var configuration = ComputeConfigurationIdentity(request, tradeIntentStrategy);
 
         try
         {
@@ -98,11 +79,19 @@ public sealed class ResearchBacktestEngine(
                 Trades = trades,
                 MetricValues = metricReport.Values
             };
-            await resultStore.SaveAsync(result, cancellationToken);
+            if (persistResult)
+            {
+                await resultStore.SaveAsync(result, cancellationToken);
+            }
             return result;
         }
         catch (OperationCanceledException)
         {
+            if (!persistFailure)
+            {
+                throw;
+            }
+
             var cancelledAt = clock.UtcNow;
             EnsureUtc(cancelledAt, nameof(clock));
             var cancelledRun = CreateRun(
@@ -121,6 +110,11 @@ public sealed class ResearchBacktestEngine(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            if (!persistFailure)
+            {
+                throw;
+            }
+
             var failedAt = clock.UtcNow;
             EnsureUtc(failedAt, nameof(clock));
             var failedRun = CreateRun(
@@ -136,6 +130,56 @@ public sealed class ResearchBacktestEngine(
                 // Preserve the execution exception if terminal persistence also fails.
             }
             throw;
+        }
+    }
+
+    public static DeterministicConfiguration ComputeConfigurationIdentity(
+        ResearchBacktestRequest request,
+        ITradeIntentStrategy? strategy)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ValidateRequest(request);
+        ValidateTradeIntentStrategy(strategy);
+        var strategyCode = strategy?.StrategyCode ?? JtPivotDetector.StrategyCode;
+        var rulesetVersion = strategy?.RulesetVersion ?? JtPivotDetector.RulesetVersion;
+        var executionCostModelJson = SerializeExecutionCostModel(request.CostModel);
+        var parametersJson = SerializeParameters(request.Parameters);
+        return DeterministicConfigurationHasher.Compute(JsonSerializer.Serialize(
+            new
+            {
+                EngineVersion = "1",
+                request.ExperimentId,
+                request.StrategyVersionId,
+                request.DatasetDefinitionId,
+                StrategyCode = strategyCode,
+                RulesetVersion = rulesetVersion,
+                DetectorCode = JtPivotDetector.StrategyCode,
+                DetectorRulesetVersion = JtPivotDetector.RulesetVersion,
+                request.DatasetVersion,
+                request.FeatureVersion,
+                request.ExecutionModelVersion,
+                ExecutionCostModel = JsonSerializer.Deserialize<JsonElement>(executionCostModelJson),
+                request.AmbiguityPolicy,
+                request.Symbol,
+                request.Timeframe,
+                request.FromUtc,
+                request.ToUtc,
+                Parameters = JsonSerializer.Deserialize<JsonElement>(parametersJson),
+                request.RandomSeed
+            },
+            JsonOptions));
+    }
+
+    private static void ValidateTradeIntentStrategy(ITradeIntentStrategy? strategy)
+    {
+        if (strategy is not null &&
+            (string.IsNullOrWhiteSpace(strategy.StrategyCode) ||
+             strategy.RulesetVersion <= 0 ||
+             StringComparer.Ordinal.Equals(strategy.StrategyCode, JtPivotDetector.StrategyCode)))
+        {
+            throw new ArgumentException(
+                "A trade intent strategy requires its own valid, non-detector strategy identity.",
+                nameof(strategy));
         }
     }
 

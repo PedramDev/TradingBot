@@ -36,6 +36,96 @@ public sealed class EfResearchCatalogRepository(ResearchDbContext dbContext) : I
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task AttachExperimentToAcceptedDatasetAsync(
+        ResearchFoundationBundle bundle,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        cancellationToken.ThrowIfCancellationRequested();
+        ValidateAttachmentRelationships(bundle);
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await AcquireLocksAsync(FoundationIdentities(bundle), cancellationToken);
+
+        var existingDataset = await dbContext.DatasetDefinitions.AsNoTracking().SingleOrDefaultAsync(
+            item => item.DatasetDefinitionId == bundle.DatasetDefinition.DatasetDefinitionId,
+            cancellationToken);
+        if (existingDataset is null)
+        {
+            throw new InvalidOperationException("The accepted dataset must already exist before attaching an experiment.");
+        }
+
+        EntityMatches(existingDataset, Map(bundle.DatasetDefinition));
+        var datasetSourceExists = await dbContext.ResearchSources.AsNoTracking().AnyAsync(
+            item => item.SourceId == existingDataset.SourceId,
+            cancellationToken);
+        if (!datasetSourceExists)
+        {
+            throw new InvalidOperationException("The accepted dataset source is missing.");
+        }
+
+        var existing = await LoadAttachedExperimentExistingAsync(bundle, cancellationToken);
+        if (existing.Count != 0)
+        {
+            if (existing.Count == 5 && AttachedExperimentMatches(existing, bundle))
+            {
+                return;
+            }
+
+            throw new InvalidOperationException(
+                "Attached experiment identity already exists with different or incomplete content.");
+        }
+
+        dbContext.ResearchSources.Add(Map(bundle.Source));
+        dbContext.ResearchClaims.Add(Map(bundle.Claim));
+        dbContext.StrategyDefinitions.Add(Map(bundle.StrategyDefinition));
+        dbContext.StrategyVersions.Add(Map(bundle.StrategyVersion));
+        dbContext.Experiments.Add(Map(bundle.Experiment));
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task SetClaimStatusAsync(
+        Guid claimId,
+        ResearchClaimStatus expectedStatus,
+        ResearchClaimStatus finalStatus,
+        CancellationToken cancellationToken)
+    {
+        if (claimId == Guid.Empty)
+        {
+            throw new ArgumentException("Claim ID must not be empty.", nameof(claimId));
+        }
+
+        if (!Enum.IsDefined(expectedStatus) ||
+            !Enum.IsDefined(finalStatus) ||
+            expectedStatus != ResearchClaimStatus.Proposed ||
+            finalStatus == ResearchClaimStatus.Proposed)
+        {
+            throw new ArgumentException("Only a Proposed claim may transition to a terminal status.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await AcquireLocksAsync([$"claim-id:{claimId:N}"], cancellationToken);
+        var claim = await dbContext.ResearchClaims.SingleOrDefaultAsync(
+            item => item.ClaimId == claimId,
+            cancellationToken) ?? throw new InvalidOperationException("The research claim does not exist.");
+        if (claim.Status == finalStatus)
+        {
+            return;
+        }
+
+        if (claim.Status != expectedStatus)
+        {
+            throw new InvalidOperationException(
+                $"Research claim status is {claim.Status}; expected {expectedStatus} before transition to {finalStatus}.");
+        }
+
+        claim.Status = finalStatus;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task SaveValidationAsync(ValidationResult validationResult, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(validationResult);
@@ -69,8 +159,7 @@ public sealed class EfResearchCatalogRepository(ResearchDbContext dbContext) : I
                 match.ValidationFromUtc == validationResult.ValidationFromUtc &&
                 match.ValidationToUtc == validationResult.ValidationToUtc &&
                 JsonNode.DeepEquals(JsonNode.Parse(match.MetricsJson), JsonNode.Parse(validationResult.MetricsJson)) &&
-                match.ConfigurationHash == validationResult.ConfigurationHash &&
-                match.CreatedAtUtc == validationResult.CreatedAtUtc)
+                match.ConfigurationHash == validationResult.ConfigurationHash)
             {
                 return;
             }
@@ -131,6 +220,24 @@ public sealed class EfResearchCatalogRepository(ResearchDbContext dbContext) : I
         return existing;
     }
 
+    private async Task<List<object>> LoadAttachedExperimentExistingAsync(
+        ResearchFoundationBundle bundle,
+        CancellationToken cancellationToken)
+    {
+        var existing = new List<object>(5);
+        AddIfPresent(existing, await dbContext.ResearchSources.AsNoTracking().SingleOrDefaultAsync(
+            item => item.SourceId == bundle.Source.SourceId, cancellationToken));
+        AddIfPresent(existing, await dbContext.ResearchClaims.AsNoTracking().SingleOrDefaultAsync(
+            item => item.ClaimId == bundle.Claim.ClaimId, cancellationToken));
+        AddIfPresent(existing, await dbContext.StrategyDefinitions.AsNoTracking().SingleOrDefaultAsync(
+            item => item.StrategyDefinitionId == bundle.StrategyDefinition.StrategyDefinitionId, cancellationToken));
+        AddIfPresent(existing, await dbContext.StrategyVersions.AsNoTracking().SingleOrDefaultAsync(
+            item => item.StrategyVersionId == bundle.StrategyVersion.StrategyVersionId, cancellationToken));
+        AddIfPresent(existing, await dbContext.Experiments.AsNoTracking().SingleOrDefaultAsync(
+            item => item.ExperimentId == bundle.Experiment.ExperimentId, cancellationToken));
+        return existing;
+    }
+
     private bool ExistingMatches(IReadOnlyList<object> existing, ResearchFoundationBundle bundle) =>
         EntityMatches(existing.OfType<ResearchSourceEntity>().Single(), Map(bundle.Source)) &&
         EntityMatches(existing.OfType<ResearchClaimEntity>().Single(), Map(bundle.Claim)) &&
@@ -138,6 +245,43 @@ public sealed class EfResearchCatalogRepository(ResearchDbContext dbContext) : I
         EntityMatches(existing.OfType<StrategyVersionEntity>().Single(), Map(bundle.StrategyVersion)) &&
         EntityMatches(existing.OfType<DatasetDefinitionEntity>().Single(), Map(bundle.DatasetDefinition)) &&
         EntityMatches(existing.OfType<ExperimentEntity>().Single(), Map(bundle.Experiment));
+
+    private bool AttachedExperimentMatches(IReadOnlyList<object> existing, ResearchFoundationBundle bundle) =>
+        EntityMatches(existing.OfType<ResearchSourceEntity>().Single(), Map(bundle.Source)) &&
+        AttachedClaimMatches(existing.OfType<ResearchClaimEntity>().Single(), bundle.Claim) &&
+        EntityMatches(existing.OfType<StrategyDefinitionEntity>().Single(), Map(bundle.StrategyDefinition)) &&
+        EntityMatches(existing.OfType<StrategyVersionEntity>().Single(), Map(bundle.StrategyVersion)) &&
+        EntityMatches(existing.OfType<ExperimentEntity>().Single(), Map(bundle.Experiment));
+
+    private bool AttachedClaimMatches(ResearchClaimEntity existing, ResearchClaim expected)
+    {
+        var expectedEntity = Map(expected);
+        if (expectedEntity.Status == ResearchClaimStatus.Proposed &&
+            existing.Status != ResearchClaimStatus.Proposed)
+        {
+            expectedEntity.Status = existing.Status;
+        }
+
+        return EntityMatches(existing, expectedEntity);
+    }
+
+    private static void ValidateAttachmentRelationships(ResearchFoundationBundle bundle)
+    {
+        if (bundle.DatasetDefinition.SourceId == bundle.Source.SourceId)
+        {
+            throw new InvalidOperationException(
+                "The experiment approval source must be distinct from the accepted dataset provenance source.");
+        }
+
+        if (bundle.Claim.SourceId != bundle.Source.SourceId ||
+            bundle.StrategyVersion.StrategyDefinitionId != bundle.StrategyDefinition.StrategyDefinitionId ||
+            bundle.Experiment.ClaimId != bundle.Claim.ClaimId ||
+            bundle.Experiment.StrategyVersionId != bundle.StrategyVersion.StrategyVersionId ||
+            bundle.Experiment.DatasetDefinitionId != bundle.DatasetDefinition.DatasetDefinitionId)
+        {
+            throw new InvalidOperationException("The experiment attachment graph contains inconsistent relationships.");
+        }
+    }
 
     private bool EntityMatches<TEntity>(TEntity existing, TEntity expected)
         where TEntity : class

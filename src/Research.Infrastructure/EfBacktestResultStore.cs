@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Research.Contracts;
 using Research.Domain.Pivots;
@@ -28,10 +29,11 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
 
         var run = await dbContext.BacktestRuns
             .AsNoTracking()
-            .Where(item => item.RunId == runId && item.Status == BacktestRunStatus.Completed)
+            .Where(item => item.RunId == runId &&
+                           (item.Status == BacktestRunStatus.Running || item.Status == BacktestRunStatus.Completed))
             .Select(item => new { item.DatasetVersion, item.FeatureVersion, item.ParametersJson })
             .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException("Completed replay evidence was not found for the run.");
+            ?? throw new InvalidOperationException("Replay evidence was not found for the prepared or completed run.");
         var snapshot = JsonSerializer.Deserialize<PivotParameterSnapshot>(run.ParametersJson, ReplayJsonOptions)
             ?? throw new InvalidDataException("Persisted pivot parameters are invalid.");
         var parameters = new PivotParameters(
@@ -73,7 +75,16 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
         return new PivotReplayEvidence(runId, run.DatasetVersion, run.FeatureVersion, parameters, pivots);
     }
 
-    public async Task SaveAsync(BacktestResult result, CancellationToken cancellationToken)
+    public Task SaveAsync(BacktestResult result, CancellationToken cancellationToken)
+        => SaveCoreAsync(result, completeRun: true, cancellationToken);
+
+    public Task SavePreparedAsync(BacktestResult result, CancellationToken cancellationToken)
+        => SaveCoreAsync(result, completeRun: false, cancellationToken);
+
+    private async Task SaveCoreAsync(
+        BacktestResult result,
+        bool completeRun,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(result);
         Validate(result);
@@ -88,12 +99,15 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
             if (existingRun.RunId == result.Run.RunId &&
                 existingRun.IdempotencyKey == result.Run.IdempotencyKey &&
                 existingRun.ConfigurationHash == result.Run.ConfigurationHash &&
-                existingRun.Status == BacktestRunStatus.Completed)
+                (existingRun.Status == BacktestRunStatus.Completed ||
+                 (!completeRun && existingRun.Status == BacktestRunStatus.Running)) &&
+                await PersistedResultMatchesAsync(result, existingRun, cancellationToken))
             {
                 return;
             }
 
-            throw new InvalidOperationException("Backtest idempotency identity conflicts with an existing run.");
+            throw new InvalidOperationException(
+                "Backtest idempotency identity conflicts with an existing run or different content.");
         }
         var runEntity = new BacktestRunEntity
         {
@@ -236,8 +250,47 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
         });
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        runEntity.Status = BacktestRunStatus.Completed;
-        runEntity.CompletedAtUtc = result.Run.CompletedAtUtc;
+        if (completeRun)
+        {
+            runEntity.Status = BacktestRunStatus.Completed;
+            runEntity.CompletedAtUtc = result.Run.CompletedAtUtc;
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task CompletePreparedAsync(BacktestResult result, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        Validate(result);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await AcquireIdentityLockAsync(result.Run.RunId, result.Run.IdempotencyKey, cancellationToken);
+        var run = await dbContext.BacktestRuns.SingleOrDefaultAsync(
+            item => item.RunId == result.Run.RunId || item.IdempotencyKey == result.Run.IdempotencyKey,
+            cancellationToken)
+            ?? throw new InvalidOperationException("Prepared backtest run was not found.");
+        if (run.RunId != result.Run.RunId ||
+            run.IdempotencyKey != result.Run.IdempotencyKey ||
+            run.ConfigurationHash != result.Run.ConfigurationHash ||
+            !await PersistedResultMatchesAsync(result, run, cancellationToken))
+        {
+            throw new InvalidOperationException(
+                "Prepared backtest identity conflicts with the requested completion or different content.");
+        }
+
+        if (run.Status == BacktestRunStatus.Completed)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return;
+        }
+
+        if (run.Status != BacktestRunStatus.Running)
+        {
+            throw new InvalidOperationException("Only a running prepared backtest can be completed.");
+        }
+
+        run.Status = BacktestRunStatus.Completed;
+        run.CompletedAtUtc = result.Run.CompletedAtUtc;
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -314,6 +367,226 @@ public sealed class EfBacktestResultStore(ResearchDbContext dbContext) : IBackte
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    private async Task<bool> PersistedResultMatchesAsync(
+        BacktestResult result,
+        BacktestRunEntity persistedRun,
+        CancellationToken cancellationToken)
+    {
+        var expectedRun = MapRun(result.Run, persistedRun.Status == BacktestRunStatus.Completed);
+        if (!MappedEntityMatches(
+                persistedRun,
+                expectedRun,
+                nameof(BacktestRunEntity.StartedAtUtc),
+                nameof(BacktestRunEntity.CompletedAtUtc)))
+        {
+            return false;
+        }
+
+        var pivots = await dbContext.PivotEvents.AsNoTracking()
+            .Where(item => item.RunId == result.Run.RunId)
+            .OrderBy(item => item.PivotId)
+            .ToArrayAsync(cancellationToken);
+        var outcomes = await dbContext.TradeOutcomes.AsNoTracking()
+            .Where(item => item.RunId == result.Run.RunId)
+            .OrderBy(item => item.TradeId)
+            .ToArrayAsync(cancellationToken);
+        var trades = await dbContext.BacktestTrades.AsNoTracking()
+            .Where(item => item.RunId == result.Run.RunId)
+            .OrderBy(item => item.TradeId)
+            .ToArrayAsync(cancellationToken);
+        var metricValues = await dbContext.MetricValues.AsNoTracking()
+            .Where(item => item.RunId == result.Run.RunId)
+            .OrderBy(item => item.BacktestMetricId)
+            .ToArrayAsync(cancellationToken);
+        var metrics = await dbContext.BacktestMetrics.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.RunId == result.Run.RunId, cancellationToken);
+
+        return EntitySequenceMatches(
+                   pivots,
+                   result.Pivots.Select(item => MapPivot(item, result.Run.RunId)).OrderBy(item => item.PivotId)) &&
+               EntitySequenceMatches(
+                   outcomes,
+                   result.Outcomes.Select(item => new TradeOutcomeEntity
+                   {
+                       TradeId = item.TradeId,
+                       RunId = result.Run.RunId,
+                       ResultR = item.ResultR,
+                       MfeR = item.MfeR,
+                       MaeR = item.MaeR,
+                       EntryTimeUtc = item.EntryTimeUtc,
+                       ExitTimeUtc = item.ExitTimeUtc
+                   }).OrderBy(item => item.TradeId)) &&
+               EntitySequenceMatches(trades, result.Trades.Select(MapTrade).OrderBy(item => item.TradeId)) &&
+               EntitySequenceMatches(
+                   metricValues,
+                   result.MetricValues.Select(MapMetricValue).OrderBy(item => item.BacktestMetricId),
+                   nameof(MetricValueEntity.CalculatedAtUtc)) &&
+               metrics is not null &&
+               MappedEntityMatches(metrics, MapMetrics(result));
+    }
+
+    private bool EntitySequenceMatches<TEntity>(
+        IReadOnlyCollection<TEntity> persisted,
+        IEnumerable<TEntity> expected,
+        params string[] ignoredProperties)
+        where TEntity : class
+    {
+        var expectedItems = expected.ToArray();
+        return persisted.Count == expectedItems.Length &&
+               persisted.Zip(expectedItems)
+                   .All(pair => MappedEntityMatches(pair.First, pair.Second, ignoredProperties));
+    }
+
+    private bool MappedEntityMatches<TEntity>(
+        TEntity persisted,
+        TEntity expected,
+        params string[] ignoredProperties)
+        where TEntity : class
+    {
+        var entityType = dbContext.Model.FindEntityType(typeof(TEntity))
+            ?? throw new InvalidOperationException($"Entity type {typeof(TEntity).Name} is not mapped.");
+        var ignored = ignoredProperties.ToHashSet(StringComparer.Ordinal);
+        return entityType.GetProperties().Where(property => !ignored.Contains(property.Name)).All(property =>
+        {
+            var persistedValue = property.PropertyInfo?.GetValue(persisted);
+            var expectedValue = property.PropertyInfo?.GetValue(expected);
+            return property.GetColumnType() == "jsonb" &&
+                   persistedValue is string persistedJson &&
+                   expectedValue is string expectedJson
+                ? JsonNode.DeepEquals(JsonNode.Parse(persistedJson), JsonNode.Parse(expectedJson))
+                : Equals(persistedValue, expectedValue);
+        });
+    }
+
+    private static BacktestRunEntity MapRun(BacktestRun run, bool completed) => new()
+    {
+        RunId = run.RunId,
+        ExperimentId = run.ExperimentId,
+        StrategyVersionId = run.StrategyVersionId,
+        DatasetDefinitionId = run.DatasetDefinitionId,
+        IdempotencyKey = run.IdempotencyKey,
+        CanonicalConfigurationJson = run.CanonicalConfigurationJson,
+        ConfigurationHash = run.ConfigurationHash,
+        ConfigurationHashAlgorithm = run.ConfigurationHashAlgorithm,
+        StrategyCode = run.StrategyCode,
+        RulesetVersion = run.RulesetVersion,
+        DatasetVersion = run.DatasetVersion,
+        FeatureVersion = run.FeatureVersion,
+        ParametersJson = run.ParametersJson,
+        Symbol = run.Symbol,
+        Timeframe = run.Timeframe,
+        FromUtc = run.FromUtc,
+        ToUtc = run.ToUtc,
+        StartedAtUtc = run.StartedAtUtc,
+        CompletedAtUtc = completed ? run.CompletedAtUtc : null,
+        Status = completed ? BacktestRunStatus.Completed : BacktestRunStatus.Running,
+        RandomSeed = run.RandomSeed,
+        LifecycleStatus = run.LifecycleStatus,
+        LiveEligible = run.LiveEligible,
+        FailureCode = run.FailureCode,
+        FailureDetail = run.FailureDetail,
+        ExecutionModelVersion = run.ExecutionModelVersion,
+        ExecutionCostModelJson = run.ExecutionCostModelJson,
+        AmbiguityPolicy = run.AmbiguityPolicy
+    };
+
+    private static PivotEventEntity MapPivot(PivotEvent pivot, Guid runId) => new()
+    {
+        PivotId = pivot.PivotId,
+        RunId = runId,
+        StrategyCode = pivot.StrategyCode,
+        RulesetVersion = pivot.RulesetVersion,
+        Symbol = pivot.Symbol,
+        Timeframe = pivot.Timeframe,
+        Kind = pivot.Kind,
+        Level = pivot.Level,
+        OccurrenceIndex = pivot.OccurrenceIndex,
+        ConfirmationIndex = pivot.ConfirmationIndex,
+        OccurrenceTimeUtc = pivot.OccurrenceTimeUtc,
+        ConfirmationTimeUtc = pivot.ConfirmationTimeUtc,
+        Price = pivot.Price,
+        BasePivotId = pivot.BasePivotId,
+        PreviousOppositePivotId = pivot.PreviousOppositePivotId,
+        RetracementConfirmationTimeUtc = pivot.RetracementConfirmationTimeUtc,
+        MacdSignChangeTimeUtc = pivot.MacdSignChangeTimeUtc
+    };
+
+    private static BacktestTradeEntity MapTrade(Research.Domain.Metrics.BacktestTrade trade) => new()
+    {
+        TradeId = trade.TradeId,
+        RunId = trade.RunId,
+        Symbol = trade.Symbol,
+        Timeframe = trade.Timeframe,
+        Direction = trade.Direction,
+        EntryTimeUtc = trade.EntryTimeUtc,
+        ExitTimeUtc = trade.ExitTimeUtc,
+        EntryPrice = trade.EntryPrice,
+        ExitPrice = trade.ExitPrice,
+        Quantity = trade.Quantity,
+        GrossPnl = trade.GrossPnl,
+        NetPnl = trade.NetPnl,
+        SpreadCost = trade.SpreadCost,
+        CommissionCost = trade.CommissionCost,
+        SlippageCost = trade.SlippageCost,
+        SwapCost = trade.SwapCost,
+        ResultR = trade.ResultR,
+        MfeR = trade.MfeR,
+        MaeR = trade.MaeR,
+        StopPrice = trade.StopPrice,
+        TargetPrice = trade.TargetPrice,
+        Session = trade.Session,
+        Regime = trade.Regime,
+        SignalSequence = trade.SignalSequence,
+        SignalTimeUtc = trade.SignalTimeUtc,
+        EntrySequence = trade.EntrySequence,
+        ExitSequence = trade.ExitSequence,
+        EntryReferencePrice = trade.EntryReferencePrice,
+        ExitReferencePrice = trade.ExitReferencePrice,
+        EntryOrderType = trade.EntryOrderType,
+        RequestedLimitPrice = trade.RequestedLimitPrice,
+        EntryExpiryBars = trade.EntryExpiryBars,
+        ExitReason = trade.ExitReason,
+        AmbiguityPolicy = trade.AmbiguityPolicy,
+        AmbiguityResolution = trade.AmbiguityResolution,
+        HoldingBars = trade.HoldingBars
+    };
+
+    private static MetricValueEntity MapMetricValue(Research.Domain.Foundation.BacktestMetric metric) => new()
+    {
+        BacktestMetricId = metric.BacktestMetricId,
+        RunId = metric.RunId,
+        MetricVersion = metric.MetricVersion,
+        Name = metric.Name,
+        Value = metric.Value,
+        Unit = metric.Unit,
+        Scope = metric.Scope,
+        Symbol = metric.Symbol,
+        Timeframe = metric.Timeframe,
+        Session = metric.Session,
+        Regime = metric.Regime,
+        CalendarYear = metric.CalendarYear,
+        CalculatedAtUtc = metric.CalculatedAtUtc
+    };
+
+    private static BacktestMetricEntity MapMetrics(BacktestResult result) => new()
+    {
+        RunId = result.Run.RunId,
+        TradeCount = result.Metrics.TradeCount,
+        WinRate = result.Metrics.WinRate,
+        AverageWinR = result.Metrics.AverageWinR,
+        AverageLossR = result.Metrics.AverageLossR,
+        ExpectancyR = result.Metrics.ExpectancyR,
+        ProfitFactor = result.Metrics.ProfitFactor,
+        MaximumDrawdownR = result.Metrics.MaximumDrawdownR,
+        LongestLosingStreak = result.Metrics.LongestLosingStreak,
+        Exposure = result.Metrics.Exposure,
+        RecoveryFactor = result.Metrics.RecoveryFactor,
+        AverageMfeR = result.Metrics.AverageMfeR,
+        AverageMaeR = result.Metrics.AverageMaeR,
+        AverageTimeInTradeTicks = result.Metrics.AverageTimeInTrade.Ticks
+    };
+
 
     private async Task AcquireIdentityLockAsync(Guid runId, string idempotencyKey, CancellationToken cancellationToken)
     {

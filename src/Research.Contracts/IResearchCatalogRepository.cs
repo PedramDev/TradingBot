@@ -13,5 +13,13 @@ public sealed record ResearchFoundationBundle(
 public interface IResearchCatalogRepository
 {
     Task SaveFoundationAsync(ResearchFoundationBundle bundle, CancellationToken cancellationToken);
+    Task AttachExperimentToAcceptedDatasetAsync(
+        ResearchFoundationBundle bundle,
+        CancellationToken cancellationToken);
+    Task SetClaimStatusAsync(
+        Guid claimId,
+        ResearchClaimStatus expectedStatus,
+        ResearchClaimStatus finalStatus,
+        CancellationToken cancellationToken);
     Task SaveValidationAsync(ValidationResult validationResult, CancellationToken cancellationToken);
 }
