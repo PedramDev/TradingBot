@@ -90,15 +90,25 @@ Read-only PostgreSQL verification found exactly one owner-approval source, claim
 strategy definition, strategy version, experiment, run, and validation result for
 the identities above; the run contains 2,543 persisted pivot events and zero trades.
 
-The generated canonical JSON reports were byte-identical across the first run and
-retry, SHA-256
+The original pre-checkpoint canonical JSON reports were byte-identical across the
+first run and retry, SHA-256
 `ad361a23380a2b23deb01db59c2fc140074c5d2a652fdff1f69373f6de8fcc3a`.
-The generated Markdown reports were byte-identical, SHA-256
+The original pre-checkpoint Markdown reports were byte-identical, SHA-256
 `f6c5fb28319e5954c43ccd470e1fc265acb16b3cce9586524151310b094c3a60`.
 
-The reports identify base commit
+Those original reports identify base commit
 `85bd916cf7f1e1b04e4fdf8b94a0e01a486b991c` and truthfully record that the R5
 execution-host implementation was uncommitted in the working tree at execution.
+
+After the reviewed R5 implementation was committed, the experiment and immediate
+retry were rerun from clean checkpoint
+`2088931a7a0e984ec9a113dff31d6ecdad87799f`. The canonical JSON reports were
+byte-identical with SHA-256
+`e9f69a04f3ae480392690a65118eed2a1acb34a5247889989652189301bbe0ee`; the
+Markdown reports were byte-identical with SHA-256
+`4da671852864c9ff933885b823d2972709f783b93e6b0f7ad7bb1325b31770fc`.
+The clean report records `WorkingTreeDirty=false`, and its persisted run,
+validation, and claim identities match the original execution.
 
 Final verification passed 171 Research tests (27 Domain, 98 Application, 41
 PostgreSQL Infrastructure integration, and 5 R5 host tests) and 441 Core tests
